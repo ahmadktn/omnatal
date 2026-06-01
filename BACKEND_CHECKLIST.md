@@ -39,7 +39,7 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 - [x] Pydantic schemas for batch sync
 - [x] Idempotency logic using `local_id`
 - [x] Batch Push Service (`POST /api/v1/sync`)
-- [ ] Pull Service (`GET /api/v1/sync/pull` for CHW updates)
+- [x] Pull Service (`GET /api/v1/sync/pull` for CHW updates)
 
 ## 6. Risk Engine & AI Integration
 - [x] Cencori AI Service integration (Chat endpoint)

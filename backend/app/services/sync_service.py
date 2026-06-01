@@ -1,8 +1,8 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy import select
-from app.models.events import Checkin, Scan, RiskEvent
-from app.schemas.sync import SyncPushRequest, SyncResponse
+from app.models.events import Checkin, Scan, RiskEvent, ClinicalReading
+from app.schemas.sync import SyncPushRequest, SyncResponse, SyncPullResponse, ClinicalReadingSyncItem
 from uuid import UUID
 from datetime import datetime
 from loguru import logger
@@ -75,6 +75,35 @@ class SyncService:
             success=True,
             synced_counts=synced_counts,
             last_synced_at=datetime.utcnow()
+        )
+
+    async def pull_data(self, patient_id: UUID, last_synced_at: Optional[datetime], db: AsyncSession) -> SyncPullResponse:
+        query = select(ClinicalReading).where(ClinicalReading.patient_id == patient_id)
+        
+        if last_synced_at:
+            query = query.where(ClinicalReading.created_at > last_synced_at)
+        
+        result = await db.execute(query.order_by(ClinicalReading.created_at.desc()))
+        readings = result.scalars().all()
+
+        clinical_items = [
+            ClinicalReadingSyncItem(
+                id=r.id,
+                chw_id=r.chw_id,
+                bp_systolic=r.bp_systolic,
+                bp_diastolic=r.bp_diastolic,
+                weight_kg=float(r.weight_kg) if r.weight_kg else None,
+                fundal_height_cm=float(r.fundal_height_cm) if r.fundal_height_cm else None,
+                fetal_heart_rate=r.fetal_heart_rate,
+                proteinuria=r.proteinuria,
+                notes=r.notes,
+                created_at=r.created_at
+            ) for r in readings
+        ]
+
+        return SyncPullResponse(
+            clinical_readings=clinical_items,
+            server_time=datetime.utcnow()
         )
 
 sync_service = SyncService()

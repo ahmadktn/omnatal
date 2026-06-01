@@ -35,3 +35,19 @@ class SyncResponse(BaseModel):
     success: bool
     synced_counts: Dict[str, int]
     last_synced_at: datetime
+
+class ClinicalReadingSyncItem(BaseModel):
+    id: UUID
+    chw_id: UUID
+    bp_systolic: Optional[int]
+    bp_diastolic: Optional[int]
+    weight_kg: Optional[float]
+    fundal_height_cm: Optional[float]
+    fetal_heart_rate: Optional[int]
+    proteinuria: Optional[str]
+    notes: Optional[str]
+    created_at: datetime
+
+class SyncPullResponse(BaseModel):
+    clinical_readings: List[ClinicalReadingSyncItem]
+    server_time: datetime
