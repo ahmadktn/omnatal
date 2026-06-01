@@ -5,15 +5,19 @@ from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, Refre
 from app.services.auth_service import auth_service
 from app.dependencies import get_current_user
 from app.models.user_patient import User
+from app.middleware.rate_limit import limiter
+from fastapi import Request
 
 router = APIRouter()
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("3/hour")
+async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.register(body, db)
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("5/15minutes")
+async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.login(body, db)
 
 @router.post("/refresh", response_model=TokenResponse)

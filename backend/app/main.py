@@ -2,6 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers import auth, device, sync, risk, chw
+from app.middleware.rate_limit import limiter
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from loguru import logger
 
 app = FastAPI(
@@ -10,6 +13,9 @@ app = FastAPI(
     docs_url="/docs" if settings.ENV == "development" else None,
     redoc_url=None
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.add_middleware(
     CORSMiddleware,

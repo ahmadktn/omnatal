@@ -15,7 +15,7 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 - [x] SQLAlchemy `EncryptedString` type decorator for automatic PII protection
 - [x] JWT token generation and verification utility
 - [x] Password hashing with Passlib (bcrypt)
-- [ ] Rate limiting middleware for auth endpoints
+- [x] Rate limiting middleware for auth endpoints
 - [x] CORS configuration
 
 ## 3. Data Modeling (SQLAlchemy)
