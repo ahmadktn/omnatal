@@ -3,6 +3,12 @@ from typing import Optional, Dict, Any
 from app.schemas.risk import RiskEvaluateRequest, RiskEvaluateResponse
 from app.utils.risk_scorer import evaluate_offline_risk
 from app.services.cencori_service import cencori_service
+from app.services.push_service import push_service
+from app.models.user_patient import PatientProfile, CHWProfile, User
+from app.models.events import AlertLog, DeviceToken
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from uuid import UUID
 from loguru import logger
 
 SYSTEM_PROMPT = """
@@ -28,7 +34,7 @@ Output format MUST be valid JSON:
 """
 
 class RiskService:
-    async def evaluate_risk(self, payload: RiskEvaluateRequest) -> RiskEvaluateResponse:
+    async def evaluate_risk(self, payload: RiskEvaluateRequest, db: Optional[AsyncSession] = None, patient_id: Optional[UUID] = None) -> RiskEvaluateResponse:
         # Step 1: Rule-based pre-score (always runs, offline-safe)
         pre_score = evaluate_offline_risk(
             payload.model_dump(),
@@ -37,9 +43,6 @@ class RiskService:
         )
 
         # Step 2: Call LLM for deeper analysis
-        # We always call it if we are online to provide richer explanation,
-        # but the rule-based score is our baseline.
-        
         user_prompt = f"Patient Data: {payload.model_dump_json()}\nRule-based Score: {pre_score}"
         
         try:
@@ -51,7 +54,6 @@ class RiskService:
             ai_response_text = await cencori_service.chat(messages, temperature=0.1)
             
             if ai_response_text:
-                # Extract JSON if it's wrapped in backticks
                 if "```json" in ai_response_text:
                     ai_response_text = ai_response_text.split("```json")[1].split("```")[0].strip()
                 elif "```" in ai_response_text:
@@ -59,14 +61,12 @@ class RiskService:
                 
                 ai_data = json.loads(ai_response_text)
                 
-                # Merge AI reasoning with rule-based level if AI is less conservative
-                # If rule-based says RED but AI says YELLOW, we stay RED (safety first)
                 levels = {"green": 0, "yellow": 1, "red": 2}
                 if levels.get(ai_data["level"], 0) < levels.get(pre_score["level"], 0):
                     ai_data["level"] = pre_score["level"]
                     ai_data["explanation"] = f"(Safety override) {ai_data['explanation']}"
                 
-                return RiskEvaluateResponse(
+                response = RiskEvaluateResponse(
                     level=ai_data["level"],
                     explanation=ai_data["explanation"],
                     action_card=ai_data["action_card"],
@@ -74,16 +74,61 @@ class RiskService:
                     risk_score=pre_score["risk_score"],
                     confidence_note=ai_data.get("confidence_note")
                 )
+
+                if response.level == "red" and db and patient_id:
+                    await self._trigger_red_alert(patient_id, response.explanation, db)
+                
+                return response
         except Exception as e:
             logger.error(f"AI Risk Evaluation failed: {str(e)}")
 
         # Step 3: Fall back to rule-based output
-        return RiskEvaluateResponse(
+        response = RiskEvaluateResponse(
             level=pre_score["level"],
             explanation=pre_score["explanation"],
             action_card=pre_score["action_card"],
             risk_score=pre_score["risk_score"],
             confidence_note="Calculated via rule-based engine (AI unavailable)"
         )
+
+        if response.level == "red" and db and patient_id:
+            await self._trigger_red_alert(patient_id, response.explanation, db)
+            
+        return response
+
+    async def _trigger_red_alert(self, patient_id: UUID, explanation: str, db: AsyncSession):
+        # Find patient and their CHW
+        result = await db.execute(select(PatientProfile).where(PatientProfile.id == patient_id))
+        patient = result.scalar_one_or_none()
+        
+        if not patient or not patient.chw_id:
+            return
+
+        # Log the alert
+        alert = AlertLog(
+            patient_id=patient.id,
+            chw_id=patient.chw_id,
+            type="red_alert",
+            status="pending",
+            message=explanation
+        )
+        db.add(alert)
+        await db.flush()
+
+        # Find CHW device tokens
+        result = await db.execute(
+            select(DeviceToken)
+            .join(CHWProfile, CHWProfile.user_id == DeviceToken.user_id)
+            .where(CHWProfile.id == patient.chw_id)
+        )
+        tokens = [dt.token for dt in result.scalars().all()]
+
+        if tokens:
+            await push_service.send_red_alert(tokens, patient.full_name, patient.id)
+            alert.status = "sent"
+        else:
+            alert.status = "failed (no tokens)"
+            
+        await db.commit()
 
 risk_service = RiskService()

@@ -17,7 +17,12 @@ async def evaluate_risk(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    return await risk_service.evaluate_risk(body)
+    from app.models.user_patient import PatientProfile
+    result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
+    profile = result.scalar_one_or_none()
+    
+    patient_id = profile.id if profile else None
+    return await risk_service.evaluate_risk(body, db=db, patient_id=patient_id)
 
 @router.get("/latest", response_model=RiskEvaluateResponse)
 async def get_latest_risk(

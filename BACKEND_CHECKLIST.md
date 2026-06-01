@@ -49,11 +49,11 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 - [x] Risk history and latest status endpoints
 
 ## 7. CHW Features & Alerts
-- [ ] CHW Patient list API
-- [ ] Patient detail view API (Timeline, Scans)
-- [ ] Clinical reading submission API
-- [ ] Expo Push Notification service
-- [ ] "Red Alert" trigger logic (Auto-push to CHW)
+- [x] CHW Patient list API
+- [x] Patient detail view API (Timeline, Scans)
+- [x] Clinical reading submission API
+- [x] Expo Push Notification service
+- [x] "Red Alert" trigger logic (Auto-push to CHW)
 
 ## 8. Validation & Documentation
 - [x] OpenAPI (Swagger) documentation setup
