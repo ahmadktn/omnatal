@@ -58,5 +58,5 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 ## 8. Validation & Documentation
 - [x] OpenAPI (Swagger) documentation setup
 - [x] Unit tests for Encryption and Sync logic
-- [ ] Integration tests for Risk Engine
+- [x] Integration tests for Risk Engine
 - [x] Final PII audit (Ensure all sensitive fields are encrypted)
