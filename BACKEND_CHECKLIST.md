@@ -26,7 +26,7 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 - [x] Scan model (PPG, Pallor results)
 - [x] Risk Event model (Level, Explanation, Action Card)
 - [x] Clinical Reading model (CHW inputs)
-- [ ] Database migrations setup (Alembic)
+- [x] Database migrations setup (Alembic)
 
 ## 4. Authentication API
 - [x] User Registration (Patient & CHW roles)
