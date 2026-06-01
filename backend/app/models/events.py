@@ -1,7 +1,7 @@
 import uuid
 from sqlalchemy import Column, String, DateTime, text, Integer, ForeignKey, Text, Numeric
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from app.database import Base
+from app.database import Base, EncryptedString
 
 class Checkin(Base):
     __tablename__ = "checkins"
@@ -11,7 +11,7 @@ class Checkin(Base):
     patient_id                  = Column(UUID(as_uuid=True), ForeignKey("patient_profiles.id"))
     source                      = Column(String, nullable=False)    # 'voice' | 'chat'
     symptoms                    = Column(JSONB, nullable=False)
-    raw_transcript              = Column(Text, nullable=True)
+    raw_transcript              = Column(EncryptedString, nullable=True)
     gestational_week_at_checkin = Column(Integer, nullable=True)
     client_created_at           = Column(DateTime(timezone=True), nullable=True)
     created_at                  = Column(DateTime(timezone=True), server_default=text("NOW()"))
@@ -56,7 +56,7 @@ class ClinicalReading(Base):
     fundal_height_cm    = Column(Numeric(5, 2), nullable=True)
     fetal_heart_rate    = Column(Integer, nullable=True)
     proteinuria         = Column(String, nullable=True)  # 'none'|'trace'|'plus1'|'plus2'|'plus3'
-    notes               = Column(Text, nullable=True)
+    notes               = Column(EncryptedString, nullable=True)
     client_created_at   = Column(DateTime(timezone=True), nullable=True)
     created_at          = Column(DateTime(timezone=True), server_default=text("NOW()"))
     synced_at           = Column(DateTime(timezone=True), server_default=text("NOW()"))

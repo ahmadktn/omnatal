@@ -1,24 +1,7 @@
 import uuid
 from sqlalchemy import Column, String, Boolean, DateTime, text, Integer, ForeignKey, JSON, Numeric, Text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.types import TypeDecorator
-from app.database import Base
-from app.utils.encryption import encrypt, decrypt
-
-class EncryptedString(TypeDecorator):
-    """Automatically encrypts and decrypts strings for storage."""
-    impl = String
-    cache_ok = True
-
-    def process_bind_param(self, value, dialect):
-        if value is not None:
-            return encrypt(value)
-        return value
-
-    def process_result_value(self, value, dialect):
-        if value is not None:
-            return decrypt(value)
-        return value
+from app.database import Base, EncryptedString
 
 class User(Base):
     __tablename__ = "users"
