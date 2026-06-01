@@ -1,6 +1,6 @@
 import uuid
-from sqlalchemy import Column, String, DateTime, text, Integer, ForeignKey, Text, Numeric
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy import Column, String, DateTime, text, Integer, ForeignKey, Text, Numeric, JSON
+from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base, EncryptedString
 
 class Checkin(Base):
@@ -10,12 +10,12 @@ class Checkin(Base):
     local_id                    = Column(UUID(as_uuid=True), unique=True, nullable=False)
     patient_id                  = Column(UUID(as_uuid=True), ForeignKey("patient_profiles.id"))
     source                      = Column(String, nullable=False)    # 'voice' | 'chat'
-    symptoms                    = Column(JSONB, nullable=False)
+    symptoms                    = Column(JSON, nullable=False)
     raw_transcript              = Column(EncryptedString, nullable=True)
     gestational_week_at_checkin = Column(Integer, nullable=True)
     client_created_at           = Column(DateTime(timezone=True), nullable=True)
-    created_at                  = Column(DateTime(timezone=True), server_default=text("NOW()"))
-    synced_at                   = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    created_at                  = Column(DateTime(timezone=True))
+    synced_at                   = Column(DateTime(timezone=True))
 
 class Scan(Base):
     __tablename__ = "scans"
@@ -24,11 +24,11 @@ class Scan(Base):
     local_id                = Column(UUID(as_uuid=True), unique=True, nullable=False)
     patient_id              = Column(UUID(as_uuid=True), ForeignKey("patient_profiles.id"))
     type                    = Column(String, nullable=False)   # 'fingertip_ppg' | 'pallor'
-    result                  = Column(JSONB, nullable=False)
+    result                  = Column(JSON, nullable=False)
     gestational_week_at_scan = Column(Integer, nullable=True)
     client_created_at       = Column(DateTime(timezone=True), nullable=True)
-    created_at              = Column(DateTime(timezone=True), server_default=text("NOW()"))
-    synced_at               = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    created_at              = Column(DateTime(timezone=True))
+    synced_at               = Column(DateTime(timezone=True))
 
 class RiskEvent(Base):
     __tablename__ = "risk_events"
@@ -38,10 +38,10 @@ class RiskEvent(Base):
     patient_id          = Column(UUID(as_uuid=True), ForeignKey("patient_profiles.id"))
     level               = Column(String, nullable=False)    # 'green' | 'yellow' | 'red'
     explanation         = Column(Text, nullable=False)
-    action_card         = Column(JSONB, nullable=False)
-    trigger_sources     = Column(JSONB, nullable=True)
+    action_card         = Column(JSON, nullable=False)
+    trigger_sources     = Column(JSON, nullable=True)
     client_created_at   = Column(DateTime(timezone=True), nullable=True)
-    created_at          = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    created_at          = Column(DateTime(timezone=True))
 
 class ClinicalReading(Base):
     __tablename__ = "clinical_readings"
@@ -58,8 +58,8 @@ class ClinicalReading(Base):
     proteinuria         = Column(String, nullable=True)  # 'none'|'trace'|'plus1'|'plus2'|'plus3'
     notes               = Column(EncryptedString, nullable=True)
     client_created_at   = Column(DateTime(timezone=True), nullable=True)
-    created_at          = Column(DateTime(timezone=True), server_default=text("NOW()"))
-    synced_at           = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    created_at          = Column(DateTime(timezone=True))
+    synced_at           = Column(DateTime(timezone=True))
 
 class AlertLog(Base):
     __tablename__ = "alert_logs"
@@ -70,7 +70,7 @@ class AlertLog(Base):
     type                = Column(String, nullable=False)    # 'red_alert' | 'followup'
     status              = Column(String, nullable=False)    # 'sent' | 'failed' | 'acknowledged'
     message             = Column(Text, nullable=True)
-    created_at          = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    created_at          = Column(DateTime(timezone=True))
 
 class DeviceToken(Base):
     __tablename__ = "device_tokens"
@@ -79,5 +79,5 @@ class DeviceToken(Base):
     user_id             = Column(UUID(as_uuid=True), ForeignKey("users.id"))
     token               = Column(String, nullable=False)
     platform            = Column(String, nullable=True)     # 'ios' | 'android' | 'expo'
-    created_at          = Column(DateTime(timezone=True), server_default=text("NOW()"))
-    updated_at          = Column(DateTime(timezone=True), server_default=text("NOW()"), onupdate=text("NOW()"))
+    created_at          = Column(DateTime(timezone=True))
+    updated_at          = Column(DateTime(timezone=True))
