@@ -44,9 +44,9 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 ## 6. Risk Engine & AI Integration
 - [x] Cencori AI Service integration (Chat endpoint)
 - [x] Rule-based risk scorer (Mirror of TypeScript logic)
-- [ ] Unified Risk Evaluation endpoint (`POST /api/v1/risk/evaluate`)
-- [ ] Hybrid logic: Rule-based -> Cencori -> Fallback
-- [ ] Risk history and latest status endpoints
+- [x] Unified Risk Evaluation endpoint (`POST /api/v1/risk/evaluate`)
+- [x] Hybrid logic: Rule-based -> Cencori -> Fallback
+- [x] Risk history and latest status endpoints
 
 ## 7. CHW Features & Alerts
 - [ ] CHW Patient list API
