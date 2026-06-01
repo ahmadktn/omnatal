@@ -32,8 +32,8 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 - [x] User Registration (Patient & CHW roles)
 - [x] Login with JWT access/refresh token pair
 - [x] Token refresh endpoint
-- [ ] Logout / Token revocation
-- [ ] Device token registration (for Push Notifications)
+- [x] Logout / Token revocation
+- [x] Device token registration (for Push Notifications)
 
 ## 5. Sync Engine (Offline Tolerance)
 - [x] Pydantic schemas for batch sync

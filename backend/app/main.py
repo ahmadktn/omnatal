@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import auth
+from app.routers import auth, device
 from loguru import logger
 
 app = FastAPI(
@@ -24,6 +24,7 @@ async def health_check():
     return {"status": "healthy", "version": "2.0.0"}
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Auth"])
+app.include_router(device.router, prefix="/api/v1/auth", tags=["Auth"])
 
 if __name__ == "__main__":
     import uvicorn

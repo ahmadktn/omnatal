@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi import HTTPException, status
 from app.models.user_patient import User, PatientProfile, RefreshToken
-from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, RefreshRequest
+from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, LogoutRequest
 from app.utils.jwt import hash_password, verify_password, create_access_token, create_refresh_token
 from app.config import settings
 
@@ -112,5 +112,18 @@ class AuthService:
             role=user.role,
             user_id=user.id
         )
+
+    async def logout(self, data: LogoutRequest, db: AsyncSession):
+        token_hash = hashlib.sha256(data.refresh_token.encode()).hexdigest()
+        result = await db.execute(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+        refresh_token_entry = result.scalar_one_or_none()
+
+        if refresh_token_entry:
+            refresh_token_entry.revoked_at = datetime.utcnow()
+            await db.commit()
+        
+        return {"success": True}
 
 auth_service = AuthService()
