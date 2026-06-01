@@ -5,6 +5,7 @@ from app.models.events import Checkin, Scan, RiskEvent, ClinicalReading
 from app.schemas.sync import SyncPushRequest, SyncResponse, SyncPullResponse, ClinicalReadingSyncItem
 from uuid import UUID
 from datetime import datetime
+from typing import Optional
 from loguru import logger
 
 class SyncService:

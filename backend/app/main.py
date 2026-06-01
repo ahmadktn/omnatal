@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import auth, device, sync, risk, chw
+from app.routers import auth, device, sync, risk, chw, patient
 from app.middleware.rate_limit import limiter
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -31,6 +31,7 @@ async def health_check():
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Auth"])
 app.include_router(device.router, prefix="/api/v1/auth", tags=["Auth"])
+app.include_router(patient.router, prefix="/api/v1/patient", tags=["Patient"])
 app.include_router(sync.router, prefix="/api/v1/sync", tags=["Sync"])
 app.include_router(risk.router, prefix="/api/v1/risk", tags=["Risk"])
 app.include_router(chw.router, prefix="/api/v1/chw", tags=["CHW"])
