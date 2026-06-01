@@ -21,11 +21,11 @@ This checklist tracks the progress of the Omnatal backend implementation. Items 
 ## 3. Data Modeling (SQLAlchemy)
 - [x] User model (Phone, Role, Auth)
 - [x] Patient Profile model (Obstetric history, Kin details)
-- [ ] CHW Profile model
+- [x] CHW Profile model
 - [x] Check-in model (Symptoms, Transcript)
 - [x] Scan model (PPG, Pallor results)
 - [x] Risk Event model (Level, Explanation, Action Card)
-- [ ] Clinical Reading model (CHW inputs)
+- [x] Clinical Reading model (CHW inputs)
 - [ ] Database migrations setup (Alembic)
 
 ## 4. Authentication API

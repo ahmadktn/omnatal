@@ -49,10 +49,21 @@ class PatientProfile(Base):
     kin_name              = Column(EncryptedString, nullable=True)
     kin_phone             = Column(EncryptedString, nullable=True)
     kin_relationship      = Column(String, nullable=True)
-    chw_id                = Column(UUID(as_uuid=True), nullable=True) # ForeignKey added later if CHW model exists
+    chw_id                = Column(UUID(as_uuid=True), ForeignKey("chw_profiles.id"), nullable=True)
     checkin_preference    = Column(String, default="voice")
     created_at            = Column(DateTime(timezone=True), server_default=text("NOW()"))
     updated_at            = Column(DateTime(timezone=True), server_default=text("NOW()"), onupdate=text("NOW()"))
+
+class CHWProfile(Base):
+    __tablename__ = "chw_profiles"
+
+    id              = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id         = Column(UUID(as_uuid=True), ForeignKey("users.id"), unique=True)
+    full_name       = Column(EncryptedString, nullable=False)
+    employee_id     = Column(String, unique=True, nullable=True)
+    coverage_area   = Column(String, nullable=True)
+    created_at      = Column(DateTime(timezone=True), server_default=text("NOW()"))
+    updated_at      = Column(DateTime(timezone=True), server_default=text("NOW()"), onupdate=text("NOW()"))
 
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
