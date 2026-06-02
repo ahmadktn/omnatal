@@ -17,6 +17,14 @@ async def evaluate_risk(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    """
+    Evaluates maternal health risk based on symptoms, scans, and clinical history.
+    
+    This endpoint uses a hybrid approach:
+    1. A rule-based engine provides a safety baseline.
+    2. An LLM performs deeper clinical reasoning if online.
+    3. If risk is RED, a notification is automatically sent to the assigned CHW.
+    """
     from app.models.user_patient import PatientProfile
     result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
     profile = result.scalar_one_or_none()
@@ -29,6 +37,9 @@ async def get_latest_risk(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    """
+    Retrieves the most recent risk evaluation for the authenticated patient.
+    """
     # This would typically fetch the latest RiskEvent from DB
     from app.models.user_patient import PatientProfile
     result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
@@ -60,6 +71,9 @@ async def get_risk_history(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    """
+    Retrieves the full history of risk evaluations for the authenticated patient.
+    """
     from app.models.user_patient import PatientProfile
     result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
     profile = result.scalar_one_or_none()
