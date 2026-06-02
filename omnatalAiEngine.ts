@@ -1,6 +1,8 @@
-// omnatalAiEngine.ts - Ibrahim's AI Core Rule Engine & PPG Logic
+// omnatalAiEngine.ts - Updated with Emergency Alert Integration
+import { triggerEmergencyAlert } from './omnatalAlertService'; // Import alert service
 
 interface PatientData {
+  name: string; // Mun kara sunan patient din don alert service ya gane wa za'a tura
   symptoms: {
     headache: boolean;
     swelling: boolean;
@@ -11,7 +13,7 @@ interface PatientData {
   prior_pph: boolean;
 }
 
-export function evaluateOfflineRisk(data: PatientData, ppgStatus: string, pallorStatus: string) {
+export async function evaluateOfflineRisk(data: PatientData, ppgStatus: string, pallorStatus: string) {
   let riskScore = 0;
 
   if (data.symptoms.bleeding) riskScore += 4;
@@ -40,6 +42,9 @@ export function evaluateOfflineRisk(data: PatientData, ppgStatus: string, pallor
       title: "Go to a health facility today!", 
       instruction: "Show this screen to your doctor immediately. Community Health Worker notified." 
     };
+
+    // --- DAY 6 INTEGRATION: Tura Alert idan RED ne ---
+    await triggerEmergencyAlert(data.name, explanation); 
   }
 
   return { level, explanation, actionCard };
