@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: omnatal
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d omnatal"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      # Override the default database URL to point to the db container
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/omnatal
+      - PORT=8000
+      - ENV=development
+      # You can add other environment variables like JWT_ACCESS_SECRET here or use an .env file
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Mount the backend directory into the container to enable live reloading
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
