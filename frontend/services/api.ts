@@ -2,8 +2,12 @@
 import axios from 'axios';
 import { storage } from './storage';
 
-// Replace with your actual backend URL
-const BASE_URL = 'https://api.omnatal.com/v1'; 
+/**
+ * For Web testing: http://localhost:8000
+ * For Android Emulator: http://10.0.2.2:8000
+ * For physical device: http://YOUR_COMPUTER_IP:8000
+ */
+const BASE_URL = 'http://localhost:8000/api/v1'; 
 
 const api = axios.create({
   baseURL: BASE_URL,

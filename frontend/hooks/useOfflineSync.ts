@@ -1,5 +1,6 @@
 // hooks/useOfflineSync.ts
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { patientService } from '../services/patientService';
 
 /**
@@ -9,6 +10,8 @@ export function useOfflineSync() {
   const isSyncing = useRef(false);
 
   const performSync = async () => {
+    if (Platform.OS === 'web') return; // Skip sync engine on web if using mock storage
+    
     if (isSyncing.current) return;
     isSyncing.current = true;
 

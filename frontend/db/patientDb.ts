@@ -1,4 +1,5 @@
 // db/patientDb.ts
+import { Platform } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import { DATABASE_NAME } from './schema';
 import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading } from '../types';
@@ -6,16 +7,24 @@ import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading } fro
 let db: SQLite.SQLiteDatabase | null = null;
 
 async function getDb() {
-  if (!db) {
-    db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+  if (Platform.OS === 'web') return null;
+  try {
+    if (!db) {
+      db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+    }
+    return db;
+  } catch (e) {
+    console.warn('SQLite not available:', e);
+    return null;
   }
-  return db;
 }
 
 export const patientDb = {
   // --- Patient Operations ---
   async savePatient(patient: Patient) {
     const db = await getDb();
+    if (!db) return;
+    
     await db.runAsync(
       `INSERT OR REPLACE INTO users (id, phone, role, is_verified) VALUES (?, ?, ?, ?)`,
       [patient.id, patient.phoneNumber, patient.role, 1]
@@ -28,7 +37,7 @@ export const patientDb = {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         patient.id,
-        patient.id, // Assuming user_id = patient_id for now in FE
+        patient.id,
         patient.fullName,
         patient.age,
         patient.gestationalWeek,
@@ -48,6 +57,7 @@ export const patientDb = {
 
   async getPatient(id: string): Promise<Patient | null> {
     const db = await getDb();
+    if (!db) return null;
     const row = await db.getFirstAsync<any>(
       `SELECT u.phone, p.* FROM users u JOIN patient_profiles p ON u.id = p.user_id WHERE p.id = ?`,
       [id]
@@ -78,6 +88,7 @@ export const patientDb = {
   // --- Scan Operations ---
   async saveBPScan(scan: BPScanResult) {
     const db = await getDb();
+    if (!db) return;
     const resultJson = JSON.stringify({
       systolic: scan.systolic,
       diastolic: scan.diastolic,
@@ -95,6 +106,7 @@ export const patientDb = {
 
   async saveAnemiaScan(scan: AnemiaScanResult) {
     const db = await getDb();
+    if (!db) return;
     const resultJson = JSON.stringify({
       level: scan.level,
       confidence: scan.confidence,
@@ -111,6 +123,7 @@ export const patientDb = {
 
   async getScans(patientId: string, type?: 'fingertip_ppg' | 'pallor'): Promise<any[]> {
     const db = await getDb();
+    if (!db) return [];
     let query = `SELECT * FROM scans WHERE patient_id = ?`;
     const params: any[] = [patientId];
     
@@ -155,6 +168,7 @@ export const patientDb = {
   // --- Check-in Operations ---
   async saveCheckIn(checkIn: CheckIn) {
     const db = await getDb();
+    if (!db) return;
     await db.runAsync(
       `INSERT OR REPLACE INTO checkins (id, local_id, patient_id, source, symptoms, raw_transcript, created_at, synced) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -173,6 +187,7 @@ export const patientDb = {
 
   async getCheckIns(patientId: string): Promise<CheckIn[]> {
     const db = await getDb();
+    if (!db) return [];
     const results = await db.getAllAsync<any>(
       `SELECT * FROM checkins WHERE patient_id = ? ORDER BY created_at DESC`,
       [patientId]
@@ -182,8 +197,8 @@ export const patientDb = {
       localId: r.local_id,
       patientId: r.patient_id,
       type: r.source as any,
-      summary: '', // We could derive this from symptoms
-      riskLevel: 'green', // Backend RiskEvent would handle this, or we derive it
+      summary: '', 
+      riskLevel: 'green', 
       transcript: r.raw_transcript,
       symptoms: JSON.parse(r.symptoms),
       timestamp: r.created_at,
@@ -194,6 +209,7 @@ export const patientDb = {
   // --- Clinical Reading Operations ---
   async saveClinicalReading(reading: ClinicalReading) {
     const db = await getDb();
+    if (!db) return;
     await db.runAsync(
       `INSERT OR REPLACE INTO clinical_readings (
         id, local_id, patient_id, chw_id, bp_systolic, bp_diastolic, 
@@ -219,6 +235,7 @@ export const patientDb = {
 
   async getClinicalReadings(patientId: string): Promise<ClinicalReading[]> {
     const db = await getDb();
+    if (!db) return [];
     const results = await db.getAllAsync<any>(
       `SELECT * FROM clinical_readings WHERE patient_id = ? ORDER BY created_at DESC`,
       [patientId]

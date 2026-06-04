@@ -10,7 +10,7 @@ export const patientService = {
    */
   async getProfile(id: string): Promise<Patient | null> {
     try {
-      const response = await api.get('/patients/profile');
+      const response = await api.get('/patient/profile');
       const patientData = response.data;
       
       // Map backend response to frontend type
