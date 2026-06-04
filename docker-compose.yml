@@ -5,9 +5,6 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: omnatal
-    # Remove host port mapping to avoid conflicts on the Dokploy server
-    # ports:
-    #   - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,28 +14,32 @@ services:
       retries: 5
     restart: unless-stopped
 
+    networks:
+      - dokploy-network
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    # Let Dokploy handle routing, do not bind to a host port to avoid "port is already allocated" errors
-    # ports:
-    #   - "8000:8000"
+
     environment:
-      # Override the default database URL to point to the db container
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/omnatal
       - PORT=8000
       - ENV=development
-      # You can add other environment variables like JWT_ACCESS_SECRET here or use an .env file
+
     depends_on:
       db:
         condition: service_healthy
-    # Remove local volume mount for production so it uses the code built into the image
-    # volumes:
-    #   - ./backend:/app
-    # Use standard run command without reload for production
+
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     restart: unless-stopped
 
+    networks:
+      - dokploy-network
+
 volumes:
   postgres_data:
+
+networks:
+  dokploy-network:
+    external: true
