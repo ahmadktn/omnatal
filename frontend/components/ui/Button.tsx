@@ -14,9 +14,9 @@ import Animated, {
   useSharedValue, 
   useAnimatedStyle, 
   withSpring,
-  interpolate,
 } from 'react-native-reanimated';
 import { Colors, FontFamily, FontSize, Spacing, Radius, Shadow } from '@/constants/theme';
+import { moderateScale } from '@/constants/responsive';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   icon: {
-    marginRight: Spacing.sm,
+    marginRight: moderateScale(Spacing.sm),
   },
 
   // Variants
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   outline: {
     backgroundColor: 'transparent',
-    borderWidth: 1.5,
+    borderWidth: moderateScale(1.5),
     borderColor: Colors.primary,
   },
   ghost: {
@@ -149,25 +149,25 @@ const styles = StyleSheet.create({
 
   // Sizes
   size_sm: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs + 2,
+    paddingHorizontal: moderateScale(Spacing.md),
+    paddingVertical: moderateScale(Spacing.xs + 2),
     minHeight: 40,
   },
   size_md: {
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: moderateScale(Spacing.xl),
+    paddingVertical: moderateScale(Spacing.md),
     minHeight: 52,
   },
   size_lg: {
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.base,
+    paddingHorizontal: moderateScale(Spacing.xxl),
+    paddingVertical: moderateScale(Spacing.base),
     minHeight: 60,
   },
 
   // Labels
   label: {
     fontFamily: FontFamily.semiBold,
-    letterSpacing: 0.5,
+    letterSpacing: moderateScale(0.5),
   },
   label_primary: { color: Colors.surface },
   label_secondary: { color: Colors.surface },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   label_danger: { color: Colors.surface },
   label_white: { color: Colors.primary },
 
-  labelSize_sm: { fontSize: FontSize.sm },
-  labelSize_md: { fontSize: FontSize.base },
-  labelSize_lg: { fontSize: FontSize.md },
+  labelSize_sm: { fontSize: moderateScale(FontSize.sm) },
+  labelSize_md: { fontSize: moderateScale(FontSize.base) },
+  labelSize_lg: { fontSize: moderateScale(FontSize.md) },
 });

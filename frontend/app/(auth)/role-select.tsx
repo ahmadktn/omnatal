@@ -16,6 +16,7 @@ import {
   Radius,
   Shadow,
 } from '@/constants/theme';
+import { moderateScale, responsivePadding } from '@/constants/responsive';
 
 const RoleCard = memo(({
   emoji,
@@ -52,15 +53,15 @@ export default function RoleSelectScreen() {
   const router = useRouter();
 
   const goToPatient = useCallback(() => {
-    router.push('/(auth)/register-patient');
+    router.push('/register-patient');
   }, [router]);
 
   const goToCHW = useCallback(() => {
-    router.push('/(auth)/register-chw');
+    router.push('/register-chw');
   }, [router]);
 
   const goToLogin = useCallback(() => {
-    router.push('/(auth)/login');
+    router.push('/login');
   }, [router]);
 
   return (
@@ -101,6 +102,17 @@ export default function RoleSelectScreen() {
         <View style={styles.dividerLine} />
       </View>
 
+      <View style={{ marginBottom: Spacing.xl }}>
+        <Text style={styles.loginPrompt}>Already have an account?</Text>
+        <TouchableOpacity
+          onPress={goToLogin}
+          style={styles.loginBtn}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.loginBtnText}>Log In</Text>
+        </TouchableOpacity>
+      </View>
+
       <Text style={styles.footerNote}>
         🔒 Your data is private and encrypted
       </Text>
@@ -114,31 +126,32 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   content: {
-    padding: Spacing.xl,
-    paddingTop: Platform.OS === 'web' ? Spacing.xxxl : 80,
-    minHeight: '100%',
+    paddingHorizontal: responsivePadding,
+    paddingTop: Platform.OS === 'web' ? Spacing.xl : 80,
+    paddingBottom: 40,
+    flexGrow: 1,
   },
   header: { marginBottom: Spacing.xxl },
   greeting: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.lg,
+    fontSize: moderateScale(18),
     color: Colors.textMuted,
   },
   appName: {
     fontFamily: FontFamily.display,
-    fontSize: FontSize.display,
+    fontSize: moderateScale(48),
     color: Colors.primary,
     marginBottom: Spacing.xl,
   },
   question: {
     fontFamily: FontFamily.bold,
-    fontSize: FontSize.xxl,
+    fontSize: moderateScale(32),
     color: Colors.textPrimary,
     marginBottom: Spacing.sm,
   },
   subQuestion: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.base,
+    fontSize: moderateScale(16),
     color: Colors.textMuted,
     lineHeight: 22,
   },
@@ -157,34 +170,34 @@ const styles = StyleSheet.create({
     ...Shadow.md,
   },
   roleIconBg: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: moderateScale(64),
+    height: moderateScale(64),
+    borderRadius: moderateScale(32),
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roleEmoji: { fontSize: 32 },
+  roleEmoji: { fontSize: moderateScale(32) },
   roleText: { flex: 1, gap: 4 },
   roleTitle: {
     fontFamily: FontFamily.semiBold,
-    fontSize: FontSize.md,
+    fontSize: moderateScale(FontSize.md),
     color: Colors.textPrimary,
   },
   roleSubtitle: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
+    fontSize: moderateScale(FontSize.sm),
     color: Colors.textMuted,
     lineHeight: 18,
   },
   roleArrow: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: moderateScale(36),
+    height: moderateScale(36),
+    borderRadius: moderateScale(18),
     alignItems: 'center',
     justifyContent: 'center',
   },
   arrowText: {
-    fontSize: FontSize.lg,
+    fontSize: moderateScale(FontSize.lg),
     fontFamily: FontFamily.bold,
   },
   dividerRow: {
@@ -200,12 +213,12 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
+    fontSize: moderateScale(FontSize.sm),
     color: Colors.textMuted,
   },
   loginPrompt: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.base,
+    fontSize: moderateScale(16),
     color: Colors.textMuted,
     textAlign: 'center',
     marginBottom: Spacing.md,
@@ -217,15 +230,16 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     alignItems: 'center',
     marginBottom: Spacing.xl,
+    minHeight: 50,
   },
   loginBtnText: {
     fontFamily: FontFamily.semiBold,
-    fontSize: FontSize.base,
+    fontSize: moderateScale(FontSize.base),
     color: Colors.primary,
   },
   footerNote: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
+    fontSize: moderateScale(FontSize.sm),
     color: Colors.textMuted,
     textAlign: 'center',
   },

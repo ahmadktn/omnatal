@@ -4,6 +4,7 @@ import React, { memo } from 'react';
 import { View, StyleSheet, ViewStyle, Platform } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Colors, Radius, Shadow, Spacing } from '@/constants/theme';
+import { moderateScale } from '@/constants/responsive';
 
 interface CardProps {
   children: React.ReactNode;
@@ -24,6 +25,7 @@ export const Card = memo(({
 }: CardProps) => {
   
   const paddingValue = typeof padding === 'string' ? Spacing[padding] : padding;
+  const scaledPadding = moderateScale(paddingValue);
 
   const CardComponent = animated ? Animated.View : View;
   const animationProps = animated ? {
@@ -36,7 +38,7 @@ export const Card = memo(({
       style={[
         styles.base,
         styles[variant],
-        { padding: paddingValue },
+        { padding: scaledPadding },
         style,
       ]}
     >
@@ -56,7 +58,7 @@ const styles = StyleSheet.create({
   },
   outlined: {
     backgroundColor: Colors.surface,
-    borderWidth: 1.5,
+    borderWidth: moderateScale(1.5),
     borderColor: Colors.border,
   },
   flat: {
@@ -64,7 +66,7 @@ const styles = StyleSheet.create({
   },
   glass: {
     backgroundColor: Colors.glass,
-    borderWidth: 1,
+    borderWidth: moderateScale(1),
     borderColor: 'rgba(255, 255, 255, 0.5)',
     ...Platform.select({
       web: {

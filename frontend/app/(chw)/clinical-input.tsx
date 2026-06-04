@@ -47,7 +47,7 @@ export default function ClinicalInputScreen() {
       setLoading(false);
       setSaved(true);
       setTimeout(() => {
-        router.canGoBack() ? router.back() : router.replace('/(chw)/chw-home' as any);
+        router.canGoBack() ? router.back() : router.replace('/(chw)/');
       }, 1500);
     }, 1200);
   }, [router]);
@@ -57,7 +57,7 @@ export default function ClinicalInputScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/chw-home' as any)}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/')}
           style={styles.backBtn}
         >
           <Text style={styles.backText}>←</Text>

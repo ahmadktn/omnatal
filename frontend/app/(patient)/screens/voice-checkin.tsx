@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Animated,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
@@ -17,8 +18,10 @@ import {
   FontSize,
   Spacing,
   Radius,
+  Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
+import { VoiceModel } from '@/services/voiceService';
 
 const MOCK_TRANSCRIPT = [
   { speaker: 'amara', text: "Hi Amina! I'm Amara. How are you feeling today?" },
@@ -33,7 +36,10 @@ export default function VoiceCheckInScreen() {
   const [isActive, setIsActive] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
   const [visibleMessages, setVisibleMessages] = useState(1);
-  const pulseAnim = new Animated.Value(1);
+  const [selectedModel, setSelectedModel] = useState<VoiceModel>('aethex');
+  const [showModelPicker, setShowModelPicker] = useState(false);
+  
+  const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (!isActive) return;
@@ -61,13 +67,20 @@ export default function VoiceCheckInScreen() {
       pulse.stop();
       clearInterval(interval);
     };
-  }, [isActive]);
+  }, [isActive, pulseAnim]);
 
   const handleStart = useCallback(() => setIsActive(true), []);
 
   const handleEnd = useCallback(() => {
     router.replace(Routes.riskDetail as any);
   }, [router]);
+
+  const toggleModelPicker = () => setShowModelPicker(!showModelPicker);
+
+  const selectModel = (model: VoiceModel) => {
+    setSelectedModel(model);
+    setShowModelPicker(false);
+  };
 
   return (
     <View style={styles.container}>
@@ -80,8 +93,59 @@ export default function VoiceCheckInScreen() {
           <Text style={styles.backText}>←</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Voice Check-in</Text>
-        <View style={{ width: 40 }} />
+        
+        {/* Model Selector */}
+        <TouchableOpacity 
+          style={styles.modelSelector}
+          onPress={toggleModelPicker}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.modelEmoji}>
+            {selectedModel === 'aethex' ? '⚡️' : '🧠'}
+          </Text>
+        </TouchableOpacity>
       </View>
+
+      {/* Model Picker Overlay */}
+      {showModelPicker && (
+        <View style={styles.pickerOverlay}>
+          <TouchableOpacity 
+            style={styles.pickerBackdrop} 
+            onPress={() => setShowModelPicker(false)}
+          />
+          <View style={styles.pickerCard}>
+            <Text style={styles.pickerTitle}>Select AI Model</Text>
+            
+            <TouchableOpacity 
+              style={[styles.modelOption, selectedModel === 'aethex' && styles.modelOptionActive]}
+              onPress={() => selectModel('aethex')}
+            >
+              <View style={styles.modelIcon}>
+                <Text style={styles.modelEmoji}>⚡️</Text>
+              </View>
+              <View style={styles.modelInfo}>
+                <Text style={styles.modelName}>Aethex (Default)</Text>
+                <Text style={styles.modelDesc}>High-speed voice processing</Text>
+              </View>
+              {selectedModel === 'aethex' && <Text style={styles.check}>✓</Text>}
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={[styles.modelOption, selectedModel === 'yarn-gpt' && styles.modelOptionActive]}
+              onPress={() => selectModel('yarn-gpt')}
+            >
+              <View style={[styles.modelIcon, { backgroundColor: Colors.secondaryLight }]}>
+                <Text style={styles.modelEmoji}>🧠</Text>
+              </View>
+              <View style={styles.modelInfo}>
+                <Text style={styles.modelName}>Yarn GPT</Text>
+                <Text style={styles.modelDesc}>Advanced reasoning & context</Text>
+              </View>
+              {selectedModel === 'yarn-gpt' && <Text style={styles.check}>✓</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Agent */}
       <View style={styles.agentArea}>
@@ -94,7 +158,9 @@ export default function VoiceCheckInScreen() {
           </View>
         </Animated.View>
         <Text style={styles.agentName}>Amara</Text>
-        <Text style={styles.agentRole}>Your AI Health Companion</Text>
+        <Text style={styles.agentRole}>
+          Powered by {selectedModel === 'aethex' ? 'Aethex' : 'Yarn GPT'}
+        </Text>
         <View style={[
           styles.statusPill,
           { backgroundColor: isActive ? Colors.success + '20' : Colors.border },
@@ -179,6 +245,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
+    zIndex: 10,
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center' },
   backText: { fontSize: 24, color: Colors.primary },
@@ -188,6 +255,77 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.md,
     color: Colors.textPrimary,
+  },
+  modelSelector: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.sm,
+  },
+  modelEmoji: { fontSize: 20 },
+  pickerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pickerBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  pickerCard: {
+    width: '85%',
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.card,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    ...Shadow.lg,
+  },
+  pickerTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.lg,
+    color: Colors.textPrimary,
+    marginBottom: Spacing.xs,
+  },
+  modelOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    gap: Spacing.md,
+  },
+  modelOptionActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  modelIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modelInfo: { flex: 1 },
+  modelName: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.base,
+    color: Colors.textPrimary,
+  },
+  modelDesc: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.xs,
+    color: Colors.textMuted,
+  },
+  check: {
+    fontSize: 18,
+    color: Colors.primary,
+    fontFamily: FontFamily.bold,
   },
   agentArea: {
     alignItems: 'center',
@@ -269,5 +407,3 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.border,
   },
 });
-
-import { Platform } from 'react-native';

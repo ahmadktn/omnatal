@@ -63,7 +63,7 @@ export default function RegistrationScreen() {
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      router.replace('/(auth)/login');
+      router.replace('/login');
     }, 1500);
   };
 

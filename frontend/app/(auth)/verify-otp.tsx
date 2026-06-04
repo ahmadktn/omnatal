@@ -51,7 +51,7 @@ export default function VerifyOTPScreen() {
       setLoading(false);
       // In a real app, check if user exists in DB
       // For now, go to role selection
-      router.replace('/(auth)/role-select');
+      router.replace('/role-select');
     }, 1500);
   }, [otp, router]);
 

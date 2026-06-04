@@ -2,33 +2,33 @@
 
 export const Routes = {
   // Auth
-  login: '/(auth)/login',
-  verifyOtp: '/(auth)/verify-otp',
-  splash: '/(auth)/splash',
-  roleSelect: '/(auth)/role-select',
-  registerPatient: '/(auth)/register-patient',
-  registerCHW: '/(auth)/register-chw',
+  login: '/login',
+  verifyOtp: '/verify-otp',
+  splash: '/splash',
+  roleSelect: '/role-select',
+  registerPatient: '/register-patient',
+  registerCHW: '/register-chw',
 
   // Patient tabs
-  home: '/(patient)/home',
-  checkIn: '/(patient)/check-in',
-  scans: '/(patient)/scans',
-  timeline: '/(patient)/timeline',
-  profile: '/(patient)/profile',
+  home: '/home',
+  checkIn: '/check-in',
+  scans: '/scans',
+  timeline: '/timeline',
+  profile: '/profile',
 
   // Patient deep screens
-  editProfile: '/(patient)/screens/edit-profile',
-  voiceCheckIn: '/(patient)/screens/voice-checkin',
-  chatCheckIn: '/(patient)/screens/chat-checkin',
-  bpScan: '/(patient)/screens/bp-scan',
-  anemiaScan: '/(patient)/screens/anemia-scan',
-  riskDetail: '/(patient)/screens/risk-detail',
-  healthCard: '/(patient)/screens/health-card',
-  notifications: '/(patient)/screens/notifications',
-  dailyHistory: '/(patient)/screens/daily-history',
+  editProfile: '/screens/edit-profile',
+  voiceCheckIn: '/screens/voice-checkin',
+  chatCheckIn: '/screens/chat-checkin',
+  bpScan: '/screens/bp-scan',
+  anemiaScan: '/screens/anemia-scan',
+  riskDetail: '/screens/risk-detail',
+  healthCard: '/screens/health-card',
+  notifications: '/screens/notifications',
+  dailyHistory: '/screens/daily-history',
 
   // CHW screens
-  chwHome: '/(chw)/chw-home',
-  patientDetail: '/(chw)/patient-detail',
-  clinicalInput: '/(chw)/clinical-input',
+  chwHome: '/(chw)/', // Use group name to disambiguate from root index
+  patientDetail: '/patient-detail',
+  clinicalInput: '/clinical-input',
 } as const;

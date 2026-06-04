@@ -70,7 +70,7 @@ export default function PatientDetailScreen() {
       {/* Header */}
       <View style={[styles.header, { backgroundColor: riskColors.bg }]}>
         <TouchableOpacity
-          onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/chw-home' as any)}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/')}
           style={styles.backBtn}
         >
           <Text style={[styles.backText, { color: riskColors.text }]}>←</Text>
