@@ -8,6 +8,7 @@ class User(Base):
 
     id              = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     phone           = Column(EncryptedString, unique=True, nullable=False)
+    phone_hash      = Column(String, unique=True, nullable=False, index=True)
     email           = Column(EncryptedString, unique=True, nullable=True)
     password_hash   = Column(String, nullable=False)
     role            = Column(String, nullable=False)                # 'patient' | 'chw'
