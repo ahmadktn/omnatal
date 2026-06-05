@@ -11,9 +11,17 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 ALGORITHM = "HS256"
 
 def hash_password(password: str) -> str:
+    """Hash password safely. Bcrypt has a 72-byte limit, so pre-hash if needed."""
+    if len(password.encode()) > 72:
+        # Pre-hash with SHA256 if password exceeds bcrypt's 72-byte limit
+        password = hashlib.sha256(password.encode()).hexdigest()
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify password, handling pre-hashed case."""
+    # If plain password is too long, it was pre-hashed during storage
+    if len(plain_password.encode()) > 72:
+        plain_password = hashlib.sha256(plain_password.encode()).hexdigest()
     return pwd_context.verify(plain_password, hashed_password)
 
 def create_access_token(user_id: str, role: str) -> str:
