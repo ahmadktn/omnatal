@@ -9,6 +9,19 @@ from app.utils.jwt import hash_password, verify_password, create_access_token, c
 from app.config import settings
 
 class AuthService:
+    async def _get_user_by_phone(self, phone: str, db: AsyncSession) -> User | None:
+        """Find a user by phone by loading candidates and comparing decrypted values.
+
+        This is a fallback when `EncryptedString` uses non-deterministic
+        encryption (AES-GCM). For production, replace with a blind index.
+        """
+        result = await db.execute(select(User))
+        users = result.scalars().all()
+        for u in users:
+            if u.phone == phone:
+                return u
+        return None
+
     async def register(self, data: RegisterRequest, db: AsyncSession) -> User:
         # Check if user already exists
         # Note: phone is encrypted in DB, so we need to be careful with searches
@@ -23,8 +36,8 @@ class AuthService:
         # TO-DO: For a real app, use a blind index (hash) for unique lookups of encrypted fields.
         # For now, let's try a simple select.
         
-        result = await db.execute(select(User).where(User.phone == data.phone))
-        if result.scalar_one_or_none():
+        existing = await self._get_user_by_phone(data.phone, db)
+        if existing:
             raise HTTPException(status_code=400, detail="Phone number already registered")
 
         user = User(
@@ -51,8 +64,7 @@ class AuthService:
         return user
 
     async def login(self, data: LoginRequest, db: AsyncSession) -> TokenResponse:
-        result = await db.execute(select(User).where(User.phone == data.phone))
-        user = result.scalar_one_or_none()
+        user = await self._get_user_by_phone(data.phone, db)
 
         if not user or not verify_password(data.password, user.password_hash):
             raise HTTPException(status_code=401, detail="Invalid phone number or password")
