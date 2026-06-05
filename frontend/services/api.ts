@@ -7,7 +7,7 @@ import { storage } from './storage';
  * For Android Emulator: http://10.0.2.2:8000
  * For physical device: http://YOUR_COMPUTER_IP:8000
  */
-const BASE_URL = 'http://localhost:8000/api/v1'; 
+const BASE_URL = 'https://omnatal-backend.cosmologictech.com.ng/api/v1'; 
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -38,7 +38,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       // Handle unauthorized (e.g., redirect to login or refresh token)
       console.warn('Unauthorized request - redirecting to login');
-      // Potential logic: await SecureStore.deleteItemAsync('auth_token');
+      await storage.deleteItem('auth_token');
     }
     return Promise.reject(error);
   }
