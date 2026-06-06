@@ -1,89 +1,98 @@
-// services/authService.ts
 import api from './api';
-import { storage } from './storage';
-import { User, UserRole } from '../types';
+import { Platform } from 'react-native';
 
-export interface AuthResponse {
+export interface RegisterPayload {
+  phone: string;
+  password: string;
+  role: 'patient' | 'chw';
+  full_name: string;
+  age?: number;
+  gestational_week?: number;
+  gravida?: number;
+  parity?: number;
+}
+
+export interface LoginResponse {
   access_token: string;
   refresh_token: string;
   token_type: string;
-  role: UserRole;
+  role: string;
   user_id: string;
 }
 
-export const authService = {
-  /**
-   * Login with phone and password
-   */
-  async login(phone: string, password: string): Promise<AuthResponse> {
-    const response = await api.post('/auth/login', { phone, password });
-    const authData: AuthResponse = response.data;
-    
-    // Persist tokens
-    await storage.setItem('auth_token', authData.access_token);
-    await storage.setItem('refresh_token', authData.refresh_token);
-    
-    // Fetch profile to get full user data
-    const userResponse = await api.get('/auth/me', {
-      headers: { Authorization: `Bearer ${authData.access_token}` }
-    });
-    await storage.setItem('user_data', JSON.stringify(userResponse.data));
-    
-    return authData;
-  },
+export interface RegisterResponse {
+  id: string;
+  phone: string;
+  role: string;
+  is_verified: boolean;
+}
 
-  /**
-   * Register a new user
-   */
-  async register(data: {
-    phone: string;
-    password: string;
-    role: UserRole;
-    full_name: string;
-    age?: number;
-    gestational_week?: number;
-    gravida?: number;
-    parity?: number;
-  }): Promise<any> {
-    const response = await api.post('/auth/register', data);
-    return response.data;
-  },
+export const registerUser = async (
+  data: RegisterPayload
+): Promise<RegisterResponse> => {
+  const response = await api.post(
+    '/auth/register', data
+  );
+  return response.data;
+};
 
-  /**
-   * Refresh the access token
-   */
-  async refresh(refreshToken: string): Promise<AuthResponse> {
-    const response = await api.post('/auth/refresh', { refresh_token: refreshToken });
-    const authData: AuthResponse = response.data;
-    
-    await storage.setItem('auth_token', authData.access_token);
-    await storage.setItem('refresh_token', authData.refresh_token);
-    
-    return authData;
-  },
+export const loginUser = async (
+  phone: string,
+  password: string
+): Promise<LoginResponse> => {
+  const response = await api.post('/auth/login', {
+    phone,
+    password,
+  });
+  return response.data;
+};
 
-  /**
-   * Logout
-   */
-  async logout() {
-    const refreshToken = await storage.getItem('refresh_token');
-    if (refreshToken) {
-      try {
-        await api.post('/auth/logout', { refresh_token: refreshToken });
-      } catch (e) {
-        console.warn('Logout request failed', e);
-      }
+export const refreshAccessToken = async (
+  refresh_token: string
+): Promise<LoginResponse> => {
+  const response = await api.post('/auth/refresh', {
+    refresh_token,
+  });
+  return response.data;
+};
+
+export const logoutFromServer = async (
+  refresh_token: string
+): Promise<void> => {
+  await api.post('/auth/logout', { refresh_token });
+};
+
+export const getMe = async (): Promise<any> => {
+  const response = await api.get('/auth/me');
+  return response.data;
+};
+
+export const saveToken = (token: string): void => {
+  try {
+    if (Platform.OS === 'web') {
+      localStorage.setItem('omnatal_token', token);
     }
-    await storage.deleteItem('auth_token');
-    await storage.deleteItem('refresh_token');
-    await storage.deleteItem('user_data');
-  },
+  } catch {}
+};
 
-  /**
-   * Get currently logged in user from storage
-   */
-  async getCurrentUser(): Promise<User | null> {
-    const data = await storage.getItem('user_data');
-    return data ? JSON.parse(data) : null;
-  }
+export const saveRefreshToken = (
+  token: string
+): void => {
+  try {
+    if (Platform.OS === 'web') {
+      localStorage.setItem(
+        'omnatal_refresh_token', token
+      );
+    }
+  } catch {}
+};
+
+export const clearTokens = (): void => {
+  try {
+    if (Platform.OS === 'web') {
+      localStorage.removeItem('omnatal_token');
+      localStorage.removeItem('omnatal_refresh_token');
+      localStorage.removeItem('omnatal_user');
+    }
+  } catch {}
 };

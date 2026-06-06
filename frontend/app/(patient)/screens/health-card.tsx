@@ -1,6 +1,6 @@
 // app/(patient)/screens/health-card.tsx
 
-import React, { memo } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -22,6 +23,8 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { useAuthStore } from '@/store/authStore';
+import { getProfile } from '@/services/patientService';
+import { getLatestRisk } from '@/services/riskService';
 
 const DataRow = memo(({ label, value }: { label: string; value: string }) => (
   <View style={styles.dataRow}>
@@ -33,8 +36,92 @@ const DataRow = memo(({ label, value }: { label: string; value: string }) => (
 export default function HealthCardScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const firstName = user?.fullName ?? 'Amina Yusuf';
-  const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
+  
+  const [profile, setProfile] = useState<any>(null);
+  const [riskData, setRiskData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const mapLevel = (level: string) => {
+    if (level === 'red') return 'act_now';
+    if (level === 'yellow' || level === 'orange') return 'watch';
+    return 'low';
+  };
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [p, r] = await Promise.all([
+          getProfile(),
+          getLatestRisk(),
+        ]);
+        setProfile(p);
+        setRiskData(r);
+      } catch {
+        // Fall back to auth store data
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  if (loading) return (
+    <View style={{ flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: Colors.background }}>
+      <ActivityIndicator 
+        color={Colors.primary} size="large" />
+    </View>
+  );
+
+  if (!loading && !profile) return (
+    <View style={{ flex: 1,
+      backgroundColor: Colors.background }}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={() => router.canGoBack()
+            ? router.back()
+            : router.replace(Routes.home as any)}
+          style={styles.backBtn}>
+          <Text style={styles.backText}>←</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>
+          Health Card
+        </Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <View style={{ flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 32, gap: 16 }}>
+        <Text style={{ fontSize: 64 }}>📄</Text>
+        <Text style={{
+          fontFamily: FontFamily.bold,
+          fontSize: FontSize.xl,
+          color: Colors.textPrimary,
+          textAlign: 'center' }}>
+          Health card unavailable
+        </Text>
+        <Text style={{
+          fontFamily: FontFamily.regular,
+          fontSize: FontSize.base,
+          color: Colors.textMuted,
+          textAlign: 'center',
+          lineHeight: 24 }}>
+          Complete your profile and first
+          check-in to generate your health card
+        </Text>
+      </View>
+    </View>
+  );
+
+  const fullName = profile?.full_name ?? user?.fullName ?? 'Patient';
+  const weeksPregnant = profile?.gestational_week ?? (user as any)?.weeksPregnant ?? 0;
+  const currentRiskLevel = mapLevel(riskData?.level ?? 'green');
+  const riskUpdatedText = riskData?.created_at
+    ? new Date(riskData.created_at).toLocaleString()
+    : 'Not yet evaluated';
 
   return (
     <View style={styles.container}>
@@ -43,7 +130,7 @@ export default function HealthCardScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.home as any)}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <Text style={[styles.backText, { color: Colors.primary }]}>←</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Health Card</Text>
         <View style={{ width: 40 }} />
@@ -69,14 +156,14 @@ export default function HealthCardScreen() {
           <View style={styles.cardSection}>
             <View style={styles.cardAvatar}>
               <Text style={styles.cardAvatarText}>
-                {firstName.charAt(0).toUpperCase()}
+                {fullName.charAt(0).toUpperCase()}
               </Text>
             </View>
-            <View>
-              <Text style={styles.cardName}>{firstName}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardName}>{fullName}</Text>
               <Text style={styles.cardWeek}>Gestational Week {weeksPregnant}</Text>
             </View>
-            <RiskPill level="watch" size="sm" />
+            <RiskPill level={currentRiskLevel} size="sm" />
           </View>
 
           <View style={styles.cardDivider} />
@@ -85,8 +172,8 @@ export default function HealthCardScreen() {
           <View style={styles.cardBlock}>
             <Text style={styles.blockTitle}>Current Risk Status</Text>
             <View style={styles.riskRow}>
-              <RiskPill level="watch" />
-              <Text style={styles.blockSub}>Updated 2 hours ago</Text>
+              <RiskPill level={currentRiskLevel} />
+              <Text style={styles.blockSub}>Updated {riskUpdatedText}</Text>
             </View>
           </View>
 
@@ -171,7 +258,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center' },
-  backText: { fontSize: 24, color: Colors.primary },
+  backText: { fontSize: 24 },
   headerTitle: { flex: 1, textAlign: 'center', fontFamily: FontFamily.semiBold, fontSize: FontSize.md, color: Colors.textPrimary },
   scroll: { flex: 1 },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },

@@ -1,6 +1,6 @@
 // app/(patient)/home.tsx
 
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -25,12 +25,13 @@ import {
 } from '@/constants/theme';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
+import { getLatestRisk, getRiskHistory } from '@/services/riskService';
+import { getProfile } from '@/services/patientService';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import Animated, { FadeInDown, FadeInRight, FadeInUp } from 'react-native-reanimated';
 import { 
   Bell, 
-  User, 
   Mic, 
   Activity, 
   Eye, 
@@ -39,18 +40,9 @@ import {
   TrendingUp,
   Calendar,
 } from 'lucide-react-native';
+import { BottomTabBar } from '@/components/ui/BottomTabBar';
 
 const { width } = Dimensions.get('window');
-
-// ── Mock Data ─────────────────────────────────────────────────
-const MOCK_RISK = {
-  level: 'watch' as RiskLevel,
-  summary: 'Your BP readings have been slightly elevated. Please check in today.',
-  lastUpdated: '2 hours ago',
-};
-
-const MOCK_BP = { systolic: 128, diastolic: 82, timestamp: 'Today 9:14 AM' };
-const MOCK_ANEMIA = { level: 'Normal', timestamp: 'Yesterday' };
 
 // ── Quick Action Button ───────────────────────────────────────
 const QuickAction = memo(({
@@ -93,10 +85,10 @@ const QuickAction = memo(({
 });
 
 // ── Mini Sparkline Chart ──────────────────────────────────────
-const SparkLine = memo(() => {
-  const points = [30, 45, 35, 60, 50, 70, 55, 65, 48, 72, 60, 80, 65, 75];
-  const max = Math.max(...points);
-  const min = Math.min(...points);
+const SparkLine = memo(({ data }: { data: number[] }) => {
+  const points = data.length > 1 ? data : [0, 0, 0, 0, 0];
+  const max = Math.max(...points, 2);
+  const min = 0;
   const chartWidth = width - Spacing.xl * 2 - Spacing.base * 2;
   const chartHeight = 50;
 
@@ -106,7 +98,7 @@ const SparkLine = memo(() => {
       const y = chartHeight - ((p - min) / (max - min)) * chartHeight;
       return `${x},${y}`;
     }).join(' '),
-    [chartWidth, chartHeight]
+    [chartWidth, chartHeight, points, min, max]
   );
 
   return (
@@ -187,19 +179,87 @@ export default function HomeScreen() {
   const { user } = useAuthStore();
   const { unreadNotifications } = usePatientStore();
 
+  const [riskData, setRiskData] = useState<any>(null);
+  const [profileData, setProfileData] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [loadingRisk, setLoadingRisk] = useState(true);
+
+  const mapLevel = useCallback(
+    (level: string) => {
+      if (level === 'red') return 'act_now';
+      if (level === 'yellow' || 
+          level === 'orange') return 'watch';
+      return 'low';
+    }, []
+  );
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [risk, profile, hist] = await Promise.all([
+          getLatestRisk(),
+          getProfile(),
+          getRiskHistory(),
+        ]);
+        setRiskData(risk);
+        setProfileData(profile);
+        setHistory(Array.isArray(hist) ? hist : []);
+      } catch (error) {
+        setRiskData(null);
+      } finally {
+        setLoadingRisk(false);
+      }
+    };
+    loadData();
+  }, []);
+
+  const riskTrendData = useMemo(() => {
+    if (history.length === 0) return [0, 0, 0, 0, 0];
+    return history
+      .slice(0, 10)
+      .reverse()
+      .map(h => h.level === 'red' ? 2 : h.level === 'yellow' || h.level === 'orange' ? 1 : 0);
+  }, [history]);
+
+  const lastBP = useMemo(() => {
+    if (history.length === 0) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    return {
+      value: '--/--', 
+      time: new Date(history[0].created_at).toLocaleDateString(),
+      level: mapLevel(history[0].level)
+    };
+  }, [history, mapLevel]);
+
+  const lastAnemia = useMemo(() => {
+    if (history.length === 0) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    return {
+      value: 'Pending', 
+      time: new Date(history[0].created_at).toLocaleDateString(),
+      level: mapLevel(history[0].level)
+    };
+  }, [history, mapLevel]);
+
   const firstName = useMemo(() =>
-    user?.fullName?.split(' ')[0] ?? 'Amina',
-    [user?.fullName]
+    profileData?.full_name?.split(' ')[0] 
+    ?? user?.fullName?.split(' ')[0] 
+    ?? 'there',
+    [profileData, user]
   );
 
   const weeksPregnant = useMemo(() =>
-    (user as any)?.weeksPregnant ?? 20,
-    [user]
+    profileData?.gestational_week 
+    ?? (user as any)?.weeksPregnant 
+    ?? 20,
+    [profileData, user]
   );
 
   const riskColors = useMemo(() =>
-    getRiskColors(MOCK_RISK.level),
-    []
+    getRiskColors(
+      riskData?.level 
+        ? mapLevel(riskData.level) 
+        : 'low'
+    ),
+    [riskData, mapLevel]
   );
 
   const goTo = useCallback((route: string) => {
@@ -255,32 +315,57 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ── Risk Status Hero Card ── */}
-        <TouchableOpacity
-          onPress={() => goTo(Routes.riskDetail)}
-          activeOpacity={0.9}
-        >
-          <Card 
-            variant="glass" 
-            style={[
-              styles.riskCard,
-              {
-                backgroundColor: riskColors.bg,
-                borderColor: riskColors.border,
-              },
-            ]}
+        {loadingRisk ? (
+          <View style={{
+            backgroundColor: Colors.primaryLight,
+            borderRadius: 16,
+            padding: 16,
+            gap: 12 }}>
+            <View style={{
+              width: 100,
+              height: 28,
+              backgroundColor: Colors.border,
+              borderRadius: 100 }} />
+            <View style={{
+              width: '90%',
+              height: 16,
+              backgroundColor: Colors.border,
+              borderRadius: 8 }} />
+            <View style={{
+              width: '60%',
+              height: 12,
+              backgroundColor: Colors.border,
+              borderRadius: 8 }} />
+          </View>
+        ) : (
+          <TouchableOpacity
+            onPress={() => goTo(Routes.riskDetail)}
+            activeOpacity={0.9}
+            style={[styles.riskCard, 
+              { backgroundColor: riskColors.bg, borderColor: riskColors.border }]}
           >
             <View style={styles.riskCardTop}>
-              <RiskPill level={MOCK_RISK.level} size="lg" />
+              <RiskPill 
+                level={riskData?.level 
+                  ? mapLevel(riskData.level) 
+                  : 'low'} 
+                size="lg" />
               <ChevronRight size={24} color={riskColors.text} opacity={0.6} />
             </View>
-            <Text style={[styles.riskSummary, { color: riskColors.text }]}>
-              {MOCK_RISK.summary}
+            <Text style={[styles.riskSummary,
+              { color: riskColors.text }]}>
+              {riskData?.explanation 
+                ?? 'Complete your first check-in to see your risk status'}
             </Text>
             <Text style={[styles.riskUpdated, { color: riskColors.text }]}>
-              Last updated: {MOCK_RISK.lastUpdated}
+              {riskData?.created_at
+                ? `Last updated: ${new Date(
+                    riskData.created_at
+                  ).toLocaleString()}`
+                : 'No evaluations yet'}
             </Text>
-          </Card>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        )}
 
         {/* ── Check-in Nudge ── */}
         <Card style={styles.nudgeCard} variant="elevated" delay={200}>
@@ -347,7 +432,7 @@ export default function HomeScreen() {
               </View>
               <Text style={styles.trendSub}>Last 2 weeks →</Text>
             </View>
-            <SparkLine />
+            <SparkLine data={riskTrendData} />
             <View style={styles.trendLegend}>
               <View style={styles.legendItem}>
                 <View style={[styles.legendDot, { backgroundColor: Colors.success }]} />
@@ -375,18 +460,18 @@ export default function HomeScreen() {
           <ScanCard
             icon={Activity}
             title="Blood Pressure"
-            value={`${MOCK_BP.systolic}/${MOCK_BP.diastolic}`}
-            sub={MOCK_BP.timestamp}
-            riskLevel="watch"
+            value={lastBP.value}
+            sub={lastBP.time}
+            riskLevel={lastBP.level as any ?? 'low'}
             onPress={() => goTo(Routes.bpScan)}
             index={0}
           />
           <ScanCard
             icon={Eye}
             title="Anemia"
-            value={MOCK_ANEMIA.level}
-            sub={MOCK_ANEMIA.timestamp}
-            riskLevel="low"
+            value={lastAnemia.value}
+            sub={lastAnemia.time}
+            riskLevel={lastAnemia.level as any ?? 'low'}
             onPress={() => goTo(Routes.anemiaScan)}
             index={1}
           />
@@ -426,8 +511,6 @@ export default function HomeScreen() {
     </View>
   );
 }
-
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
 
 // ── Screen Styles ─────────────────────────────────────────────
 const styles = StyleSheet.create({

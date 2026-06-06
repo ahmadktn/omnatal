@@ -1,104 +1,87 @@
-// services/mockData.ts
-import { Patient, PatientSummary, BPScanResult, AnemiaScanResult, CheckIn, TimelineEvent } from '../types';
+import { RiskLevel } from '@/types';
 
-export const MOCK_PATIENT: Patient = {
-  id: 'p1',
-  fullName: 'Sarah Johnson',
-  phoneNumber: '+234 801 234 5678',
-  role: 'patient',
-  age: 24,
-  gestationalWeek: 28,
-  gravida: 1,
-  parity: 1,
-  priorPph: false,
-  priorPreeclampsia: true,
-  priorGestaHtn: false,
-  kinName: 'David Johnson',
-  kinPhone: '+234 801 987 6543',
-  kinRelationship: 'Husband',
-  checkInPreference: 'voice'
+export const DEV_MODE = false;
+
+export const mockAuthResponse = {
+  access_token: 'mock_token_dev',
+  refresh_token: 'mock_refresh_dev',
+  token_type: 'bearer',
+  user: {
+    id: 'mock_patient_001',
+    full_name: 'Amina Yusuf',
+    phone: '+2348012345678',
+    role: 'patient',
+    is_verified: true,
+  },
 };
 
-export const MOCK_PATIENT_SUMMARIES: PatientSummary[] = [
+export const mockCHWAuthResponse = {
+  access_token: 'mock_token_chw_dev',
+  refresh_token: 'mock_refresh_chw_dev',
+  token_type: 'bearer',
+  user: {
+    id: 'mock_chw_001',
+    full_name: 'Nurse Fatima',
+    phone: '+2348098765432',
+    role: 'chw',
+    is_verified: true,
+  },
+};
+
+export const mockRiskStatus = {
+  level: 'watch' as RiskLevel,
+  summary: 'BP slightly elevated. Monitor closely.',
+  factors: [
+    'Elevated BP reading',
+    'Reported foot swelling',
+    'Fatigue reported',
+  ],
+  action_card: 'Rest and monitor BP daily.',
+  trigger_sources: ['checkin', 'bp_scan'],
+  timestamp: new Date().toISOString(),
+  last_updated: new Date().toISOString(),
+};
+
+export const mockPatientProfile = {
+  id: 'mock_patient_001',
+  full_name: 'Amina Yusuf',
+  phone: '+2348012345678',
+  role: 'patient',
+  age: 28,
+  weeks_pregnant: 20,
+  previous_pregnancies: 0,
+  previous_deliveries: 0,
+  had_heavy_bleeding: false,
+  had_high_bp: false,
+  checkin_preference: 'voice',
+  emergency_contact_name: 'Musa Yusuf',
+  emergency_contact_phone: '+2348011111111',
+  emergency_contact_relationship: 'Husband',
+};
+
+export const mockPatients = [
   {
-    id: 'p1',
-    fullName: 'Sarah Johnson',
-    gestationalWeek: 28,
-    riskStatus: 'yellow',
-    lastCheckIn: new Date().toISOString()
+    id: 'p001',
+    full_name: 'Amina Yusuf',
+    weeks_pregnant: 20,
+    risk_level: 'act_now' as RiskLevel,
+    last_checkin: '3 hours ago',
+    phone: '+2348001111111',
   },
   {
-    id: 'p2',
-    fullName: 'Amara Okafor',
-    gestationalWeek: 12,
-    riskStatus: 'green',
-    lastCheckIn: new Date(Date.now() - 86400000).toISOString()
+    id: 'p002',
+    full_name: 'Fatima Bello',
+    weeks_pregnant: 32,
+    risk_level: 'watch' as RiskLevel,
+    last_checkin: 'Today 8:00 AM',
+    phone: '+2348002222222',
   },
   {
-    id: 'p3',
-    fullName: 'Zainab Musa',
-    gestationalWeek: 34,
-    riskStatus: 'red',
-    lastCheckIn: new Date(Date.now() - 3600000).toISOString()
-  }
-];
-
-export const MOCK_BP_SCANS: BPScanResult[] = [
-  {
-    localId: 'local-bp1',
-    patientId: 'p1',
-    systolic: 145,
-    diastolic: 95,
-    heartRate: 82,
-    riskFlag: 'yellow',
-    summary: 'Slightly elevated blood pressure.',
-    timestamp: new Date().toISOString(),
-    synced: true
-  }
-];
-
-export const MOCK_ANEMIA_SCANS: AnemiaScanResult[] = [
-  {
-    localId: 'local-an1',
-    patientId: 'p1',
-    level: 'mild',
-    confidence: 0.85,
-    riskFlag: 'yellow',
-    summary: 'Mild anemia detected.',
-    timestamp: new Date().toISOString(),
-    synced: true
-  }
-];
-
-export const MOCK_CHECKINS: CheckIn[] = [
-  {
-    localId: 'local-c1',
-    patientId: 'p1',
-    type: 'voice',
-    summary: 'Patient reports mild headaches but no swelling.',
-    riskLevel: 'yellow',
-    transcript: 'I have been having some headaches lately, especially in the afternoon...',
-    symptoms: { headache: true, swelling: false },
-    timestamp: new Date().toISOString(),
-    synced: true
-  }
-];
-
-export const MOCK_TIMELINE: TimelineEvent[] = [
-  {
-    id: 't1',
-    type: 'bp_scan',
-    title: 'Blood Pressure Scan',
-    summary: '145/95 mmHg - Yellow',
-    riskLevel: 'yellow',
-    timestamp: new Date().toISOString()
+    id: 'p003',
+    full_name: 'Hauwa Musa',
+    weeks_pregnant: 16,
+    risk_level: 'low' as RiskLevel,
+    last_checkin: 'Yesterday',
+    phone: '+2348003333333',
   },
-  {
-    id: 't2',
-    type: 'checkin',
-    title: 'Voice Check-in',
-    summary: 'Patient reports mild headaches.',
-    riskLevel: 'yellow',
-    timestamp: new Date(Date.now() - 3600000).toISOString()
-  }
 ];

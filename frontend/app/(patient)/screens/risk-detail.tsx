@@ -1,6 +1,6 @@
 // app/(patient)/screens/risk-detail.tsx
 
-import React, { memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -23,25 +24,7 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
-
-const MOCK_RISK = {
-  level: 'watch' as RiskLevel,
-  timestamp: 'Today at 10:30 AM',
-  summary: 'Your recent check-in and BP readings suggest a need for closer monitoring. Your blood pressure is slightly elevated and you reported swelling in your hands and feet.',
-  factors: [
-    { icon: '💓', label: 'BP slightly elevated', detail: '128/82 mmHg' },
-    { icon: '🦶', label: 'Reported foot swelling', detail: 'Both feet' },
-    { icon: '✋', label: 'Hand swelling reported', detail: 'Mild' },
-    { icon: '😴', label: 'Fatigue reported', detail: 'Ongoing' },
-  ],
-  history: [
-    { level: 'watch' as RiskLevel, label: 'Watch', date: 'Today' },
-    { level: 'low' as RiskLevel, label: 'Low Risk', date: 'Yesterday' },
-    { level: 'low' as RiskLevel, label: 'Low Risk', date: '2 days ago' },
-    { level: 'watch' as RiskLevel, label: 'Watch', date: '3 days ago' },
-    { level: 'low' as RiskLevel, label: 'Low Risk', date: '4 days ago' },
-  ],
-};
+import { getLatestRisk, getRiskHistory } from '@/services/riskService';
 
 const ADVICE = {
   low: {
@@ -66,10 +49,155 @@ const ADVICE = {
 
 export default function RiskDetailScreen() {
   const router = useRouter();
-  const riskColors = getRiskColors(MOCK_RISK.level);
-  const advice = ADVICE[MOCK_RISK.level];
+  
+  const [riskData, setRiskData] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const mapLevel = useCallback((level: string) => {
+    if (level === 'red') return 'act_now';
+    if (level === 'yellow' || level === 'orange') 
+      return 'watch';
+    return 'low';
+  }, []);
 
   const handleShare = useCallback(() => {}, []);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [latest, hist] = await Promise.all([
+          getLatestRisk(),
+          getRiskHistory(),
+        ]);
+        setRiskData(latest);
+        setHistory(
+          Array.isArray(hist) 
+            ? hist.slice(0, 5) 
+            : []
+        );
+      } catch {
+        setRiskData({
+          level: 'green',
+          explanation: 'No risk data available yet.',
+          action_card: {},
+          trigger_sources: [],
+          risk_score: 0,
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  // Early return after all hooks
+  if (loading) return (
+    <View style={{ flex: 1, 
+      justifyContent: 'center', 
+      alignItems: 'center',
+      backgroundColor: Colors.background }}>
+      <ActivityIndicator 
+        color={Colors.primary} 
+        size="large" />
+      <Text style={{ 
+        marginTop: 12,
+        fontFamily: FontFamily.regular,
+        fontSize: FontSize.base,
+        color: Colors.textMuted }}>
+        Loading risk data...
+      </Text>
+    </View>
+  );
+
+  if (!loading && !riskData) return (
+    <View style={{ flex: 1,
+      backgroundColor: Colors.background }}>
+      <View style={[styles.header, 
+        { backgroundColor: Colors.primaryLight }]}>
+        <TouchableOpacity
+          onPress={() => router.canGoBack() 
+            ? router.back() 
+            : router.replace(Routes.home as any)}
+          style={styles.backBtn}>
+          <Text style={[styles.backText,
+            { color: Colors.primary }]}>←</Text>
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle,
+          { color: Colors.primary }]}>
+          Risk Detail
+        </Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <View style={{ flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 32, gap: 16 }}>
+        <Text style={{ fontSize: 64 }}>🌸</Text>
+        <Text style={{
+          fontFamily: FontFamily.bold,
+          fontSize: FontSize.xl,
+          color: Colors.textPrimary,
+          textAlign: 'center' }}>
+          No risk data yet
+        </Text>
+        <Text style={{
+          fontFamily: FontFamily.regular,
+          fontSize: FontSize.base,
+          color: Colors.textMuted,
+          textAlign: 'center',
+          lineHeight: 24 }}>
+          Complete your first daily check-in
+          with Amara to see your risk status
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.replace(
+            Routes.checkIn as any
+          )}
+          style={{
+            backgroundColor: Colors.primary,
+            borderRadius: 100,
+            paddingHorizontal: 24,
+            paddingVertical: 14,
+            marginTop: 8 }}>
+          <Text style={{
+            fontFamily: FontFamily.semiBold,
+            fontSize: FontSize.base,
+            color: Colors.surface }}>
+            Start Check-in →
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  // Derived values for rendering
+  const mappedLevel = mapLevel(riskData?.level ?? 'green');
+  const riskColors = getRiskColors(mappedLevel);
+  const advice = ADVICE[mappedLevel];
+  const adviceText = typeof riskData?.action_card === 'object'
+    ? Object.values(riskData?.action_card ?? {}).join(' ')
+    : riskData?.action_card ?? advice.text;
+
+  const timestamp = riskData?.created_at 
+    ? new Date(riskData.created_at).toLocaleString() 
+    : 'Just now';
+
+  const mappedFactors = Array.isArray(riskData?.trigger_sources) 
+    ? riskData.trigger_sources.map((s: string) => ({ 
+          icon: '📊', 
+          label: s, 
+          detail: '' 
+        }))
+    : [];
+
+  const mappedHistory = history.map((h: any, i: number) => ({
+    level: mapLevel(h.level ?? 'green'),
+    label: h.level?.charAt(0).toUpperCase() + h.level?.slice(1) || 'Low Risk',
+    date: h.created_at 
+      ? new Date(h.created_at).toLocaleDateString()
+      : 'Unknown',
+  }));
 
   return (
     <View style={styles.container}>
@@ -94,39 +222,41 @@ export default function RiskDetailScreen() {
       >
         {/* Hero */}
         <View style={[styles.hero, { backgroundColor: riskColors.bg }]}>
-          <RiskPill level={MOCK_RISK.level} size="lg" />
-          <Text style={styles.timestamp}>{MOCK_RISK.timestamp}</Text>
+          <RiskPill level={mappedLevel} size="lg" />
+          <Text style={styles.timestamp}>{timestamp}</Text>
         </View>
 
         {/* Summary */}
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>What this means</Text>
-          <Text style={styles.summaryText}>{MOCK_RISK.summary}</Text>
+          <Text style={styles.summaryText}>{riskData?.explanation ?? 'No summary available'}</Text>
         </Card>
 
         {/* Factors */}
-        <Card style={styles.section}>
-          <Text style={styles.sectionTitle}>Why you got this score</Text>
-          <View style={styles.factors}>
-            {MOCK_RISK.factors.map((f, i) => (
-              <View key={i} style={styles.factorRow}>
-                <Text style={styles.factorIcon}>{f.icon}</Text>
-                <View style={styles.factorText}>
-                  <Text style={styles.factorLabel}>{f.label}</Text>
-                  <Text style={styles.factorDetail}>{f.detail}</Text>
+        {mappedFactors.length > 0 && (
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Why you got this score</Text>
+            <View style={styles.factors}>
+              {mappedFactors.map((f: any, i: number) => (
+                <View key={i} style={styles.factorRow}>
+                  <Text style={styles.factorIcon}>{f.icon}</Text>
+                  <View style={styles.factorText}>
+                    <Text style={styles.factorLabel}>{f.label}</Text>
+                    <Text style={styles.factorDetail}>{f.detail}</Text>
+                  </View>
                 </View>
-              </View>
-            ))}
-          </View>
-        </Card>
+              ))}
+            </View>
+          </Card>
+        )}
 
         {/* Advice */}
         <Card style={{ ...styles.section, backgroundColor: advice.bg }} variant="flat">
           <Text style={styles.adviceIcon}>{advice.icon}</Text>
           <Text style={[styles.adviceText, { color: advice.color }]}>
-            {advice.text}
+            {adviceText}
           </Text>
-          {MOCK_RISK.level === 'act_now' && (
+          {mappedLevel === 'act_now' && (
             <Button
               label="📞 Call Health Worker"
               onPress={() => {}}
@@ -141,7 +271,7 @@ export default function RiskDetailScreen() {
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Recent Risk History</Text>
           <View style={styles.history}>
-            {MOCK_RISK.history.map((h, i) => {
+            {mappedHistory.map((h, i) => {
               const hColors = getRiskColors(h.level);
               return (
                 <View key={i} style={styles.historyRow}>

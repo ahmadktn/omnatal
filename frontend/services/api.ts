@@ -1,5 +1,6 @@
 // services/api.ts
 import axios from 'axios';
+import { Platform } from 'react-native';
 import { storage } from './storage';
 
 /**
@@ -20,15 +21,34 @@ const api = axios.create({
 // Request interceptor to add the auth token
 api.interceptors.request.use(
   async (config) => {
-    const token = await storage.getItem('auth_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    try {
+      let token: string | null = null;
+      if (Platform.OS === 'web') {
+        token = localStorage.getItem(
+          'omnatal_token'
+        );
+      } else {
+        const SecureStore = 
+          await import('expo-secure-store');
+        token = await SecureStore.getItemAsync(
+          'omnatal_token'
+        );
+      }
+      if (token) {
+        config.headers.Authorization = 
+          `Bearer ${token}`;
+      } else {
+        console.warn(
+          'No token found for request:',
+          config.url
+        );
+      }
+    } catch (e) {
+      console.warn('Token read error:', e);
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 // Response interceptor to handle errors globally
@@ -38,7 +58,14 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       // Handle unauthorized (e.g., redirect to login or refresh token)
       console.warn('Unauthorized request - redirecting to login');
-      await storage.deleteItem('auth_token');
+      if (Platform.OS === 'web') {
+        localStorage.removeItem('omnatal_token');
+        localStorage.removeItem('omnatal_user');
+      } else {
+        const SecureStore = await import('expo-secure-store');
+        await SecureStore.deleteItemAsync('omnatal_token');
+        await SecureStore.deleteItemAsync('omnatal_user');
+      }
     }
     return Promise.reject(error);
   }

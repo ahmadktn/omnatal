@@ -1,6 +1,6 @@
 // app/(patient)/screens/notifications.tsx
 
-import React, { useState, memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import {
   Radius,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
+import { getLatestRisk } from '@/services/riskService';
 
 const NOTIFICATIONS = [
   { id: '1', type: 'alert', icon: '⚠️', title: 'Risk Level Updated', message: 'Your risk level changed to WATCH. Check your risk detail for advice.', time: '2 hours ago', read: false, route: Routes.riskDetail },
@@ -32,13 +33,44 @@ const TABS = ['All', 'Alerts', 'Reminders'];
 export default function NotificationsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('All');
+  const [liveNotifs, setLiveNotifs] = useState<any[]>([]);
 
-  const filtered = NOTIFICATIONS.filter(n => {
-    if (activeTab === 'All') return true;
-    if (activeTab === 'Alerts') return n.type === 'alert' || n.type === 'result';
-    if (activeTab === 'Reminders') return n.type === 'reminder';
-    return true;
-  });
+  useEffect(() => {
+    const checkRisk = async () => {
+      try {
+        const risk = await getLatestRisk();
+        if (risk?.level === 'red' || risk?.level === 'yellow' || risk?.level === 'orange') {
+          const isHigh = risk.level === 'red';
+          const newNotif = {
+            id: 'live_risk_' + (risk.id || Date.now()),
+            type: 'alert',
+            icon: isHigh ? '🚨' : '⚠️',
+            title: isHigh
+              ? 'Urgent: High Risk Detected'
+              : 'Watch: Elevated Risk',
+            message: risk.explanation ?? 'Your risk level has been updated.',
+            time: 'Just now',
+            read: false,
+            route: Routes.riskDetail,
+          };
+          setLiveNotifs([newNotif]);
+        }
+      } catch {}
+    };
+    checkRisk();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const all = [...liveNotifs, ...NOTIFICATIONS];
+    return all.filter(n => {
+      if (activeTab === 'All') return true;
+      if (activeTab === 'Alerts') return n.type === 'alert' || n.type === 'result';
+      if (activeTab === 'Reminders') return n.type === 'reminder';
+      return true;
+    });
+  }, [liveNotifs, activeTab]);
+
+  const isEmpty = filtered.length === 0;
 
   return (
     <View style={styles.container}>
@@ -74,37 +106,68 @@ export default function NotificationsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {filtered.map((notif) => (
-          <TouchableOpacity
-            key={notif.id}
-            onPress={() => router.push(notif.route as any)}
-            activeOpacity={0.85}
-            style={[styles.notifCard, !notif.read && styles.notifUnread]}
-          >
-            <View style={[
-              styles.notifIconBg,
-              {
-                backgroundColor: notif.type === 'alert'
-                  ? Colors.riskActNow
-                  : notif.type === 'reminder'
-                    ? Colors.primaryLight
-                    : Colors.riskLow,
-              },
-            ]}>
-              <Text style={styles.notifIcon}>{notif.icon}</Text>
-            </View>
-            <View style={styles.notifText}>
-              <View style={styles.notifTitleRow}>
-                <Text style={styles.notifTitle}>{notif.title}</Text>
-                {!notif.read && <View style={styles.unreadDot} />}
+        {isEmpty ? (
+          <View style={{ padding: 48,
+            alignItems: 'center', gap: 16 }}>
+            <Text style={{ fontSize: 48 }}>🔔</Text>
+            <Text style={{
+              fontFamily: FontFamily.semiBold,
+              fontSize: FontSize.base,
+              color: Colors.textPrimary,
+              textAlign: 'center' }}>
+              No notifications yet
+            </Text>
+            <Text style={{
+              fontFamily: FontFamily.regular,
+              fontSize: FontSize.sm,
+              color: Colors.textMuted,
+              textAlign: 'center',
+              lineHeight: 20 }}>
+              Alerts and reminders will
+              appear here
+            </Text>
+          </View>
+        ) : (
+          filtered.map((notif) => (
+            <TouchableOpacity
+              key={notif.id}
+              onPress={() => router.push(notif.route as any)}
+              activeOpacity={0.85}
+              style={[
+                styles.notifCard,
+                !notif.read && styles.notifUnread,
+              ]}
+            >
+              <View style={[
+                styles.notifIconBg,
+                {
+                  backgroundColor: 
+                    notif.type === 'alert'
+                      ? Colors.riskActNow
+                      : notif.type === 'reminder'
+                        ? Colors.primaryLight
+                        : Colors.riskLow,
+                },
+              ]}>
+                <Text style={styles.notifIcon}>{notif.icon}</Text>
               </View>
-              <Text style={styles.notifMessage} numberOfLines={2}>
-                {notif.message}
-              </Text>
-              <Text style={styles.notifTime}>{notif.time}</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
+              <View style={styles.notifText}>
+                <View style={styles.notifTitleRow}>
+                  <Text style={styles.notifTitle}>{notif.title}</Text>
+                  {!notif.read && (
+                    <View style={styles.unreadDot} />
+                  )}
+                </View>
+                <Text 
+                  style={styles.notifMessage}
+                  numberOfLines={2}>
+                  {notif.message}
+                </Text>
+                <Text style={styles.notifTime}>{notif.time}</Text>
+              </View>
+            </TouchableOpacity>
+          ))
+        )}
       </ScrollView>
     </View>
   );

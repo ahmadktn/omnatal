@@ -1,6 +1,6 @@
 // app/(patient)/scans.tsx
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Card } from '@/components/ui/Card';
@@ -22,9 +23,29 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { BottomTabBar } from '@/components/ui/BottomTabBar';
+import { getRiskHistory } from '@/services/riskService';
 
 export default function ScansScreen() {
   const router = useRouter();
+  const [scanHistory, setScanHistory] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const history = await getRiskHistory();
+        const data = Array.isArray(history) 
+          ? history 
+          : [];
+        setScanHistory(data.slice(0, 10));
+      } catch {
+        setScanHistory([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -81,24 +102,70 @@ export default function ScansScreen() {
 
         {/* History */}
         <Text style={styles.sectionTitle}>Recent Scan History</Text>
-        {[
-          { icon: '💓', title: 'BP Scan', value: '128/82 mmHg', date: 'Today, 9:14 AM', level: 'watch' },
-          { icon: '👁', title: 'Anemia Scan', value: 'Normal', date: 'Yesterday', level: 'low' },
-          { icon: '💓', title: 'BP Scan', value: '118/76 mmHg', date: '2 days ago', level: 'low' },
-          { icon: '💓', title: 'BP Scan', value: '132/85 mmHg', date: '4 days ago', level: 'watch' },
-        ].map((item, i) => (
-          <Card key={i} style={styles.historyCard} variant="outlined">
-            <Text style={styles.histItemIcon}>{item.icon}</Text>
-            <View style={styles.histItemText}>
-              <Text style={styles.histItemTitle}>{item.title}</Text>
-              <Text style={styles.histItemDate}>{item.date}</Text>
-            </View>
-            <View style={styles.histItemRight}>
-              <Text style={styles.histItemValue}>{item.value}</Text>
-              <RiskPill level={item.level as any} size="sm" />
-            </View>
-          </Card>
-        ))}
+        
+        {loading ? (
+          <View style={{ padding: 32,
+            alignItems: 'center' }}>
+            <ActivityIndicator 
+              color={Colors.primary} />
+          </View>
+        ) : scanHistory.length === 0 ? (
+          <View style={{ padding: 32,
+            alignItems: 'center', gap: 12 }}>
+            <Text style={{ fontSize: 48 }}>🔬</Text>
+            <Text style={{
+              fontFamily: FontFamily.semiBold,
+              fontSize: FontSize.base,
+              color: Colors.textPrimary,
+              textAlign: 'center' }}>
+              No scan history yet
+            </Text>
+            <Text style={{
+              fontFamily: FontFamily.regular,
+              fontSize: FontSize.sm,
+              color: Colors.textMuted,
+              textAlign: 'center' }}>
+              Take your first BP or anemia scan
+              to see results here
+            </Text>
+          </View>
+        ) : (
+          scanHistory.map((item: any, i: number) => (
+            <Card key={i} 
+              style={styles.historyCard} 
+              variant="outlined">
+              <Text style={styles.histItemIcon}>
+                📊
+              </Text>
+              <View style={styles.histItemText}>
+                <Text style={styles.histItemTitle}>
+                  Risk Evaluation
+                </Text>
+                <Text style={styles.histItemDate}>
+                  {item.created_at
+                    ? new Date(item.created_at)
+                        .toLocaleDateString()
+                    : 'Unknown date'}
+                </Text>
+              </View>
+              <View style={styles.histItemRight}>
+                <Text style={styles.histItemValue}>
+                  {item.level ?? 'N/A'}
+                </Text>
+                <RiskPill
+                  level={
+                    item.level === 'red'
+                      ? 'act_now'
+                      : item.level === 'yellow' || item.level === 'orange'
+                        ? 'watch'
+                        : 'low'
+                  }
+                  size="sm"
+                />
+              </View>
+            </Card>
+          ))
+        )}
       </ScrollView>
 
       <BottomTabBar active="scans" />

@@ -1,6 +1,6 @@
 // app/(patient)/timeline.tsx
 
-import React, { memo } from 'react';
+import React, { memo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   Platform,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -24,39 +25,40 @@ import {
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import { BottomTabBar } from '@/components/ui/BottomTabBar';
+import { getRiskHistory } from '@/services/riskService';
 
 const { width } = Dimensions.get('window');
 
-const EVENTS = [
-  { id: '1', type: 'checkin', icon: '🎙', title: 'Voice Check-in', summary: 'Reported fatigue and foot swelling', level: 'watch' as RiskLevel, time: 'Today, 10:30 AM' },
-  { id: '2', type: 'bp_scan', icon: '💓', title: 'BP Scan', summary: '128/82 mmHg · HR 88 bpm', level: 'watch' as RiskLevel, time: 'Today, 9:14 AM' },
-  { id: '3', type: 'anemia_scan', icon: '👁', title: 'Anemia Scan', summary: 'Normal — No anemia detected', level: 'low' as RiskLevel, time: 'Yesterday, 3:00 PM' },
-  { id: '4', type: 'clinical', icon: '🏥', title: 'CHW Clinical Reading', summary: 'BP 120/78 · Weight 72kg', level: 'low' as RiskLevel, time: '2 days ago' },
-  { id: '5', type: 'checkin', icon: '💬', title: 'Chat Check-in', summary: 'Feeling well, no major concerns', level: 'low' as RiskLevel, time: '3 days ago' },
-  { id: '6', type: 'risk_change', icon: '📊', title: 'Risk Level Changed', summary: 'Low Risk → Watch', level: 'watch' as RiskLevel, time: '4 days ago' },
-];
+const RiskChart = memo(({ points }: { points: any[] }) => {
+  if (!points || points.length < 2) {
+    return (
+      <View style={{ 
+        height: 88,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: Colors.background,
+        borderRadius: 12 }}>
+        <Text style={{
+          fontFamily: FontFamily.regular,
+          fontSize: FontSize.sm,
+          color: Colors.textMuted }}>
+          Chart will appear after check-ins
+        </Text>
+      </View>
+    );
+  }
 
-const CHART_POINTS = [
-  { week: 16, level: 0 },
-  { week: 17, level: 0 },
-  { week: 18, level: 1 },
-  { week: 19, level: 0 },
-  { week: 20, level: 1 },
-  { week: 21, level: 1 },
-];
-
-const RiskChart = memo(() => {
   const chartWidth = width - Spacing.base * 2 - Spacing.xl * 2;
   const chartHeight = 80;
   const bandHeight = chartHeight / 3;
 
-  const points = CHART_POINTS.map((p, i) => {
-    const x = (i / (CHART_POINTS.length - 1)) * chartWidth;
+  const chartPoints = points.map((p, i) => {
+    const x = (i / (points.length - 1)) * chartWidth;
     const y = chartHeight - (p.level / 2) * chartHeight - bandHeight / 2;
     return { x, y, ...p };
   });
 
-  const pathD = points.map((p, i) =>
+  const pathD = chartPoints.map((p, i) =>
     `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`
   ).join(' ');
 
@@ -84,14 +86,14 @@ const RiskChart = memo(() => {
           strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
 
         {/* Points */}
-        {points.map((p, i) => (
+        {chartPoints.map((p, i) => (
           <circle key={i} cx={p.x} cy={p.y} r={5}
             fill={p.level === 0 ? Colors.success : p.level === 1 ? Colors.warning : Colors.danger}
             stroke={Colors.surface} strokeWidth={2} />
         ))}
 
         {/* Week labels */}
-        {points.map((p, i) => (
+        {chartPoints.map((p, i) => (
           <text key={i} x={p.x} y={chartHeight + 16}
             textAnchor="middle" fontSize={10}
             fill={Colors.textMuted} fontFamily="Inter_400Regular">
@@ -104,6 +106,112 @@ const RiskChart = memo(() => {
 });
 
 export default function TimelineScreen() {
+  const [events, setEvents] = useState<any[]>([]);
+  const [chartData, setChartData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const mapLevel = (level: string) => {
+    if (level === 'red') return 'act_now';
+    if (level === 'yellow' || level === 'orange') return 'watch';
+    return 'low';
+  };
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const history = await getRiskHistory();
+        const data = Array.isArray(history) ? history : [];
+        
+        // Map to timeline events
+        const mapped = data.map((item: any, i: number) => ({
+          id: item.id ?? i.toString(),
+          type: 'risk_change',
+          icon: '📊',
+          title: 'Risk Evaluation',
+          summary: item.explanation ?? 'Risk level updated',
+          level: mapLevel(item.level ?? 'green'),
+          time: item.created_at
+            ? new Date(item.created_at).toLocaleDateString()
+            : 'Unknown',
+        }));
+        setEvents(mapped);
+
+        // Map to chart points
+        const chart = data
+          .slice(0, 6)
+          .reverse()
+          .map((item: any, i: number) => ({
+            week: item.gestational_week ?? (20 + i),
+            level: item.level === 'red' ? 2 : item.level === 'yellow' ? 1 : 0,
+            color: item.level === 'red' 
+              ? Colors.danger
+              : item.level === 'yellow'
+                ? Colors.warning
+                : Colors.success,
+          }));
+        setChartData(
+          chart.length > 0 ? chart : []
+        );
+      } catch {
+        setEvents([]);
+        setChartData([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  if (loading) return (
+    <View style={{ flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: Colors.background }}>
+      <ActivityIndicator 
+        color={Colors.primary} size="large" />
+    </View>
+  );
+
+  if (!loading && events.length === 0) return (
+    <View style={{ flex: 1, 
+      backgroundColor: Colors.background }}>
+      
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>
+          My Timeline
+        </Text>
+      </View>
+  
+      <View style={{ 
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 32,
+        gap: 16 }}>
+        <Text style={{ fontSize: 64 }}>📈</Text>
+        <Text style={{
+          fontFamily: FontFamily.bold,
+          fontSize: FontSize.xl,
+          color: Colors.textPrimary,
+          textAlign: 'center' }}>
+          No history yet
+        </Text>
+        <Text style={{
+          fontFamily: FontFamily.regular,
+          fontSize: FontSize.base,
+          color: Colors.textMuted,
+          textAlign: 'center',
+          lineHeight: 24 }}>
+          Your risk evaluations and check-ins
+          will appear here after your first
+          check-in with Amara
+        </Text>
+      </View>
+  
+      <BottomTabBar active="timeline" />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -118,37 +226,41 @@ export default function TimelineScreen() {
         {/* Chart */}
         <Card style={styles.chartCard}>
           <Text style={styles.chartTitle}>Risk by Week</Text>
-          <RiskChart />
+          <RiskChart points={chartData} />
         </Card>
 
         {/* Events */}
         <Text style={styles.sectionLabel}>Activity Feed</Text>
         <View style={styles.feed}>
-          {EVENTS.map((event, i) => {
-            const colors = getRiskColors(event.level);
-            return (
-              <View key={event.id} style={styles.eventRow}>
-                <View style={styles.eventLine}>
-                  <View style={[styles.eventDot, { backgroundColor: colors.color }]} />
-                  {i < EVENTS.length - 1 && <View style={styles.eventConnector} />}
-                </View>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  style={styles.eventCard}
-                >
-                  <View style={styles.eventHeader}>
-                    <Text style={styles.eventIcon}>{event.icon}</Text>
-                    <View style={styles.eventText}>
-                      <Text style={styles.eventTitle}>{event.title}</Text>
-                      <Text style={styles.eventTime}>{event.time}</Text>
-                    </View>
-                    <RiskPill level={event.level} size="sm" />
+          {events.length === 0 ? (
+             <Text style={styles.noData}>No health history available yet.</Text>
+          ) : (
+            events.map((event, i) => {
+              const colors = getRiskColors(event.level);
+              return (
+                <View key={event.id} style={styles.eventRow}>
+                  <View style={styles.eventLine}>
+                    <View style={[styles.eventDot, { backgroundColor: colors.color }]} />
+                    {i < events.length - 1 && <View style={styles.eventConnector} />}
                   </View>
-                  <Text style={styles.eventSummary}>{event.summary}</Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.eventCard}
+                  >
+                    <View style={styles.eventHeader}>
+                      <Text style={styles.eventIcon}>{event.icon}</Text>
+                      <View style={styles.eventText}>
+                        <Text style={styles.eventTitle}>{event.title}</Text>
+                        <Text style={styles.eventTime}>{event.time}</Text>
+                      </View>
+                      <RiskPill level={event.level} size="sm" />
+                    </View>
+                    <Text style={styles.eventSummary}>{event.summary}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
         </View>
       </ScrollView>
 
@@ -201,4 +313,11 @@ const styles = StyleSheet.create({
   eventTitle: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textPrimary },
   eventTime: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
   eventSummary: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
+  noData: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    marginTop: Spacing.xl,
+  },
 });

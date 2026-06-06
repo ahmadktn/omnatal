@@ -1,259 +1,342 @@
-// db/patientDb.ts
-import { Platform } from 'react-native';
-import * as SQLite from 'expo-sqlite';
-import { DATABASE_NAME } from './schema';
-import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading } from '../types';
+import { getDatabase } from './schema';
+import {
+  RiskStatus,
+  BPScanResult,
+  AnemiaScanResult,
+  CheckIn,
+  ClinicalReading,
+  APIRiskEvent,
+  mapAPIRiskToRiskStatus,
+} from '@/types';
 
-let db: SQLite.SQLiteDatabase | null = null;
+// ── Risk Status ───────────────────────────────────
 
-async function getDb() {
-  if (Platform.OS === 'web') return null;
+export const saveRiskStatus = async (
+  patientId: string,
+  data: APIRiskEvent
+): Promise<void> => {
   try {
-    if (!db) {
-      db = await SQLite.openDatabaseAsync(DATABASE_NAME);
-    }
-    return db;
-  } catch (e) {
-    console.warn('SQLite not available:', e);
+    const db = getDatabase();
+    const localId = `risk_${Date.now()}`;
+    await db.runAsync(
+      `INSERT OR REPLACE INTO risk_events 
+       (id, patient_id, level, summary, factors, 
+        action_card, trigger_sources, timestamp, 
+        last_updated, synced, local_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [
+        data.id,
+        patientId,
+        data.level,
+        data.summary,
+        JSON.stringify(data.factors),
+        data.action_card,
+        JSON.stringify(data.trigger_sources),
+        data.timestamp,
+        data.last_updated,
+        localId,
+      ]
+    );
+  } catch (error) {
+    console.error('saveRiskStatus error:', error);
+  }
+};
+
+export const getCachedRiskStatus = async (
+  patientId: string
+): Promise<RiskStatus | null> => {
+  try {
+    const db = getDatabase();
+    const row = await db.getFirstAsync<any>(
+      `SELECT * FROM risk_events 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC 
+       LIMIT 1`,
+      [patientId]
+    );
+    if (!row) return null;
+    return {
+      level: row.level,
+      summary: row.summary,
+      factors: JSON.parse(row.factors || '[]'),
+      timestamp: row.timestamp,
+      lastUpdated: row.last_updated,
+    };
+  } catch (error) {
+    console.error('getCachedRiskStatus error:', error);
     return null;
   }
-}
+};
 
-export const patientDb = {
-  // --- Patient Operations ---
-  async savePatient(patient: Patient) {
-    const db = await getDb();
-    if (!db) return;
-    
-    await db.runAsync(
-      `INSERT OR REPLACE INTO users (id, phone, role, is_verified) VALUES (?, ?, ?, ?)`,
-      [patient.id, patient.phoneNumber, patient.role, 1]
+export const getRiskHistory = async (
+  patientId: string,
+  limit = 10
+): Promise<RiskStatus[]> => {
+  try {
+    const db = getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM risk_events 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC 
+       LIMIT ?`,
+      [patientId, limit]
     );
+    return rows.map(row => ({
+      level: row.level,
+      summary: row.summary,
+      factors: JSON.parse(row.factors || '[]'),
+      timestamp: row.timestamp,
+      lastUpdated: row.last_updated,
+    }));
+  } catch (error) {
+    console.error('getRiskHistory error:', error);
+    return [];
+  }
+};
+
+// ── BP Scans ──────────────────────────────────────
+
+export const saveBPScan = async (
+  patientId: string,
+  data: BPScanResult
+): Promise<void> => {
+  try {
+    const db = getDatabase();
+    const localId = `bp_${Date.now()}`;
     await db.runAsync(
-      `INSERT OR REPLACE INTO patient_profiles (
-        id, user_id, full_name, age, gestational_week, gravida, parity, 
-        prior_pph, prior_preeclampsia, prior_gesta_htn, kin_name, kin_phone, 
-        kin_relationship, checkin_preference, profile_photo
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO bp_scans
+       (id, patient_id, systolic, diastolic, 
+        heart_rate, risk_flag, summary, 
+        timestamp, synced, local_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        patient.id,
-        patient.id,
-        patient.fullName,
-        patient.age,
-        patient.gestationalWeek,
-        patient.gravida,
-        patient.parity,
-        patient.priorPph ? 1 : 0,
-        patient.priorPreeclampsia ? 1 : 0,
-        patient.priorGestaHtn ? 1 : 0,
-        patient.kinName,
-        patient.kinPhone,
-        patient.kinRelationship,
-        patient.checkInPreference,
-        patient.profilePhoto || null
+        data.id,
+        patientId,
+        data.systolic,
+        data.diastolic,
+        data.heartRate,
+        data.riskFlag,
+        data.summary,
+        data.timestamp,
+        data.synced ? 1 : 0,
+        localId,
       ]
     );
-  },
+  } catch (error) {
+    console.error('saveBPScan error:', error);
+  }
+};
 
-  async getPatient(id: string): Promise<Patient | null> {
-    const db = await getDb();
-    if (!db) return null;
-    const row = await db.getFirstAsync<any>(
-      `SELECT u.phone, p.* FROM users u JOIN patient_profiles p ON u.id = p.user_id WHERE p.id = ?`,
-      [id]
+export const getBPHistory = async (
+  patientId: string,
+  limit = 20
+): Promise<BPScanResult[]> => {
+  try {
+    const db = getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM bp_scans 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC 
+       LIMIT ?`,
+      [patientId, limit]
     );
-
-    if (!row) return null;
-
-    return {
+    return rows.map(row => ({
       id: row.id,
-      fullName: row.full_name,
-      phoneNumber: row.phone,
-      role: 'patient',
-      profilePhoto: row.profile_photo || undefined,
-      age: row.age,
-      gestationalWeek: row.gestational_week,
-      gravida: row.gravida,
-      parity: row.parity,
-      priorPph: !!row.prior_pph,
-      priorPreeclampsia: !!row.prior_preeclampsia,
-      priorGestaHtn: !!row.prior_gesta_htn,
-      kinName: row.kin_name,
-      kinPhone: row.kin_phone,
-      kinRelationship: row.kin_relationship,
-      checkInPreference: row.checkin_preference as any
-    } as Patient;
-  },
+      systolic: row.systolic,
+      diastolic: row.diastolic,
+      heartRate: row.heart_rate,
+      riskFlag: row.risk_flag,
+      summary: row.summary,
+      timestamp: row.timestamp,
+      synced: row.synced === 1,
+    }));
+  } catch (error) {
+    console.error('getBPHistory error:', error);
+    return [];
+  }
+};
 
-  // --- Scan Operations ---
-  async saveBPScan(scan: BPScanResult) {
-    const db = await getDb();
-    if (!db) return;
-    const resultJson = JSON.stringify({
-      systolic: scan.systolic,
-      diastolic: scan.diastolic,
-      heartRate: scan.heartRate,
-      riskFlag: scan.riskFlag,
-      summary: scan.summary
-    });
+// ── Anemia Scans ──────────────────────────────────
 
+export const saveAnemiaScan = async (
+  patientId: string,
+  data: AnemiaScanResult
+): Promise<void> => {
+  try {
+    const db = getDatabase();
+    const localId = `anemia_${Date.now()}`;
     await db.runAsync(
-      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [scan.id || null, scan.localId, scan.patientId, 'fingertip_ppg', resultJson, scan.timestamp, scan.synced ? 1 : 0]
-    );
-  },
-
-  async saveAnemiaScan(scan: AnemiaScanResult) {
-    const db = await getDb();
-    if (!db) return;
-    const resultJson = JSON.stringify({
-      level: scan.level,
-      confidence: scan.confidence,
-      riskFlag: scan.riskFlag,
-      summary: scan.summary
-    });
-
-    await db.runAsync(
-      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [scan.id || null, scan.localId, scan.patientId, 'pallor', resultJson, scan.timestamp, scan.synced ? 1 : 0]
-    );
-  },
-
-  async getScans(patientId: string, type?: 'fingertip_ppg' | 'pallor'): Promise<any[]> {
-    const db = await getDb();
-    if (!db) return [];
-    let query = `SELECT * FROM scans WHERE patient_id = ?`;
-    const params: any[] = [patientId];
-    
-    if (type) {
-      query += ` AND type = ?`;
-      params.push(type);
-    }
-    query += ` ORDER BY created_at DESC`;
-
-    const results = await db.getAllAsync<any>(query, params);
-    return results.map(r => {
-      const result = JSON.parse(r.result);
-      if (r.type === 'fingertip_ppg') {
-        return {
-          id: r.id,
-          localId: r.local_id,
-          patientId: r.patient_id,
-          systolic: result.systolic,
-          diastolic: result.diastolic,
-          heartRate: result.heartRate,
-          riskFlag: result.riskFlag,
-          summary: result.summary,
-          timestamp: r.created_at,
-          synced: !!r.synced
-        } as BPScanResult;
-      } else {
-        return {
-          id: r.id,
-          localId: r.local_id,
-          patientId: r.patient_id,
-          level: result.level,
-          confidence: result.confidence,
-          riskFlag: result.riskFlag,
-          summary: result.summary,
-          timestamp: r.created_at,
-          synced: !!r.synced
-        } as AnemiaScanResult;
-      }
-    });
-  },
-
-  // --- Check-in Operations ---
-  async saveCheckIn(checkIn: CheckIn) {
-    const db = await getDb();
-    if (!db) return;
-    await db.runAsync(
-      `INSERT OR REPLACE INTO checkins (id, local_id, patient_id, source, symptoms, raw_transcript, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO anemia_scans
+       (id, patient_id, level, confidence,
+        risk_flag, summary, timestamp, 
+        synced, local_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        checkIn.id || null, 
-        checkIn.localId, 
-        checkIn.patientId, 
-        checkIn.type, 
-        JSON.stringify(checkIn.symptoms || {}), 
-        checkIn.transcript || null, 
-        checkIn.timestamp, 
-        checkIn.synced ? 1 : 0
+        data.id,
+        patientId,
+        data.level,
+        data.confidence,
+        data.riskFlag,
+        data.summary,
+        data.timestamp,
+        data.synced ? 1 : 0,
+        localId,
       ]
     );
-  },
+  } catch (error) {
+    console.error('saveAnemiaScan error:', error);
+  }
+};
 
-  async getCheckIns(patientId: string): Promise<CheckIn[]> {
-    const db = await getDb();
-    if (!db) return [];
-    const results = await db.getAllAsync<any>(
-      `SELECT * FROM checkins WHERE patient_id = ? ORDER BY created_at DESC`,
-      [patientId]
+export const getAnemiaHistory = async (
+  patientId: string,
+  limit = 20
+): Promise<AnemiaScanResult[]> => {
+  try {
+    const db = getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM anemia_scans 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC 
+       LIMIT ?`,
+      [patientId, limit]
     );
-    return results.map(r => ({
-      id: r.id,
-      localId: r.local_id,
-      patientId: r.patient_id,
-      type: r.source as any,
-      summary: '', 
-      riskLevel: 'green', 
-      transcript: r.raw_transcript,
-      symptoms: JSON.parse(r.symptoms),
-      timestamp: r.created_at,
-      synced: !!r.synced
+    return rows.map(row => ({
+      id: row.id,
+      level: row.level,
+      confidence: row.confidence,
+      riskFlag: row.risk_flag,
+      summary: row.summary,
+      timestamp: row.timestamp,
+      synced: row.synced === 1,
     }));
-  },
+  } catch (error) {
+    console.error('getAnemiaHistory error:', error);
+    return [];
+  }
+};
 
-  // --- Clinical Reading Operations ---
-  async saveClinicalReading(reading: ClinicalReading) {
-    const db = await getDb();
-    if (!db) return;
+// ── Check-ins ─────────────────────────────────────
+
+export const saveCheckIn = async (
+  patientId: string,
+  data: CheckIn
+): Promise<void> => {
+  try {
+    const db = getDatabase();
+    const localId = `checkin_${Date.now()}`;
     await db.runAsync(
-      `INSERT OR REPLACE INTO clinical_readings (
-        id, local_id, patient_id, chw_id, bp_systolic, bp_diastolic, 
-        weight_kg, fundal_height_cm, fetal_heart_rate, proteinuria, notes, created_at, synced
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO checkins
+       (id, patient_id, source, summary,
+        risk_level, transcript, timestamp,
+        synced, local_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        reading.id || null,
-        reading.localId,
-        reading.patientId,
-        reading.chwId,
-        reading.bpSystolic,
-        reading.bpDiastolic,
-        reading.weightKg,
-        reading.fundalHeightCm,
-        reading.fetalHeartRate,
-        reading.proteinuria || null,
-        reading.notes,
-        reading.timestamp,
-        reading.synced ? 1 : 0
+        data.id,
+        patientId,
+        data.type,
+        data.summary,
+        data.riskLevel,
+        data.transcript ?? null,
+        data.timestamp,
+        data.synced ? 1 : 0,
+        localId,
       ]
     );
-  },
+  } catch (error) {
+    console.error('saveCheckIn error:', error);
+  }
+};
 
-  async getClinicalReadings(patientId: string): Promise<ClinicalReading[]> {
-    const db = await getDb();
-    if (!db) return [];
-    const results = await db.getAllAsync<any>(
-      `SELECT * FROM clinical_readings WHERE patient_id = ? ORDER BY created_at DESC`,
+export const getCheckIns = async (
+  patientId: string,
+  limit = 20
+): Promise<CheckIn[]> => {
+  try {
+    const db = getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM checkins 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC 
+       LIMIT ?`,
+      [patientId, limit]
+    );
+    return rows.map(row => ({
+      id: row.id,
+      type: row.source,
+      summary: row.summary,
+      riskLevel: row.risk_level,
+      transcript: row.transcript,
+      timestamp: row.timestamp,
+      synced: row.synced === 1,
+    }));
+  } catch (error) {
+    console.error('getCheckIns error:', error);
+    return [];
+  }
+};
+
+// ── Clinical Readings ─────────────────────────────
+
+export const saveClinicalReading = async (
+  data: ClinicalReading
+): Promise<void> => {
+  try {
+    const db = getDatabase();
+    const localId = `clinical_${Date.now()}`;
+    await db.runAsync(
+      `INSERT OR REPLACE INTO clinical_readings
+       (id, patient_id, chw_id, bp_systolic,
+        bp_diastolic, weight_kg, fundal_height_cm,
+        fetal_heart_rate, notes, timestamp,
+        synced, local_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        data.id,
+        data.patientId,
+        data.chwId,
+        data.bpSystolic,
+        data.bpDiastolic,
+        data.weightKg,
+        data.fundalHeightCm,
+        data.fetalHeartRate,
+        data.notes,
+        data.timestamp,
+        data.synced ? 1 : 0,
+        localId,
+      ]
+    );
+  } catch (error) {
+    console.error('saveClinicalReading error:', error);
+  }
+};
+
+export const getClinicalReadings = async (
+  patientId: string
+): Promise<ClinicalReading[]> => {
+  try {
+    const db = getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM clinical_readings 
+       WHERE patient_id = ? 
+       ORDER BY timestamp DESC`,
       [patientId]
     );
-    return results.map(r => ({
-      id: r.id,
-      localId: r.local_id,
-      patientId: r.patient_id,
-      chwId: r.chw_id,
-      bpSystolic: r.bp_systolic,
-      bpDiastolic: r.bp_diastolic,
-      weightKg: r.weight_kg,
-      fundalHeightCm: r.fundal_height_cm,
-      fetalHeartRate: r.fetal_heart_rate,
-      proteinuria: r.proteinuria as any,
-      notes: r.notes,
-      timestamp: r.created_at,
-      synced: !!r.synced
+    return rows.map(row => ({
+      id: row.id,
+      patientId: row.patient_id,
+      chwId: row.chw_id,
+      bpSystolic: row.bp_systolic,
+      bpDiastolic: row.bp_diastolic,
+      weightKg: row.weight_kg,
+      fundalHeightCm: row.fundal_height_cm,
+      fetalHeartRate: row.fetal_heart_rate,
+      notes: row.notes,
+      timestamp: row.timestamp,
+      synced: row.synced === 1,
     }));
+  } catch (error) {
+    console.error('getClinicalReadings error:', error);
+    return [];
   }
 };

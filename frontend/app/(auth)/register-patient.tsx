@@ -8,7 +8,6 @@ import {
   Switch,
   TextInput,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
@@ -22,7 +21,14 @@ import {
   Radius,
 } from '@/constants/theme';
 import { CheckInType } from '@/types';
-import { authService } from '@/services/authService';
+import {
+  registerUser,
+  loginUser,
+  saveToken,
+  saveRefreshToken,
+} from '@/services/authService';
+import { updateProfile } from '@/services/patientService';
+import { useAuthStore } from '@/store/authStore';
 import { 
   moderateScale, 
   responsivePadding,
@@ -98,9 +104,11 @@ const Stepper = memo(({
 
 export default function RegisterPatientScreen() {
   const router = useRouter();
+  const { setAuth } = useAuthStore();
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Step 1
   const [fullName, setFullName] = useState('');
@@ -109,9 +117,9 @@ export default function RegisterPatientScreen() {
   const [password, setPassword] = useState('');
 
   // Step 2
-  const [weeksPregnant, setWeeksPregnant] = useState(20);
-  const [prevPregnancies, setPrevPregnancies] = useState(0);
-  const [prevDeliveries, setPrevDeliveries] = useState(0);
+  const [gestationalWeek, setGestationalWeek] = useState(20);
+  const [gravida, setGravida] = useState(0);
+  const [parity, setParity] = useState(0);
   const [hadBleeding, setHadBleeding] = useState(false);
   const [hadHighBP, setHadHighBP] = useState(false);
 
@@ -158,36 +166,64 @@ export default function RegisterPatientScreen() {
   const handleNext = useCallback(async () => {
     if (!validateStep()) return;
     if (step < TOTAL_STEPS) setStep(s => s + 1);
-    else {
-      setLoading(true);
-      try {
-        const formattedPhone = `+234${phone.replace(/^0+/, '')}`;
-        await authService.register({
-          phone: formattedPhone,
-          password,
-          role: 'patient',
-          full_name: fullName.trim(),
-          age: parseInt(age),
-          gestational_week: weeksPregnant,
-          gravida: prevPregnancies,
-          parity: prevDeliveries,
-          // Note: prior_pph, kin_name etc are part of PatientProfileUpdate in backend
-          // We might need to call update_profile if they aren't in RegisterRequest
-        });
-        
-        Alert.alert('Registration Successful', 'You can now log in to your account.', [
-          { text: 'Log In', onPress: () => router.replace('/login') }
-        ]);
-      } catch (error: any) {
-        console.error('Registration failed:', error);
-        Alert.alert('Registration Failed', error.response?.data?.detail || 'An error occurred during registration.');
-      } finally {
-        setLoading(false);
-      }
+  }, [step, validateStep]);
+
+  const handleFinish = useCallback(async () => {
+    setLoading(true);
+    setSubmitError('');
+    try {
+      // Step 1: Register the account
+      await registerUser({
+        phone: `+234${phone}`,
+        password,
+        role: 'patient',
+        full_name: fullName.trim(),
+        age: parseInt(age) || undefined,
+        gestational_week: gestationalWeek,
+        gravida,
+        parity,
+      });
+
+      // Step 2: Login to get the token
+      const loginResult = await loginUser(
+        `+234${phone}`,
+        password
+      );
+
+      // Step 3: Save tokens
+      saveToken(loginResult.access_token);
+      saveRefreshToken(loginResult.refresh_token);
+
+      // Step 4: Set auth state
+      await setAuth(loginResult.access_token, {
+        id: loginResult.user_id,
+        fullName: fullName.trim(),
+        phoneNumber: `+234${phone}`,
+        role: 'patient',
+        age: parseInt(age) || 0,
+        weeksPregnant: gestationalWeek,
+        previousPregnancies: gravida,
+        previousDeliveries: parity,
+        hadHeavyBleeding: false,
+        hadHighBP: false,
+        checkInPreference: checkInPref,
+        emergencyContact: {
+          name: ecName,
+          phoneNumber: `+234${ecPhone}`,
+          relationship: ecRelation,
+        },
+      });
+
+      router.replace('/(patient)/home');
+    } catch (error: any) {
+      setSubmitError(
+        error?.message ??
+        'Registration failed. Please try again.'
+      );
+    } finally {
+      setLoading(false);
     }
-  }, [step, validateStep, fullName, age, phone, password, weeksPregnant,
-      prevPregnancies, prevDeliveries, hadBleeding, hadHighBP,
-      checkInPref, ecName, ecPhone, ecRelation, router]);
+  }, [fullName, phone, password, age, gestationalWeek, gravida, parity, checkInPref, ecName, ecPhone, ecRelation, setAuth, router]);
 
   const handleBack = useCallback(() => {
     if (step > 1) setStep(s => s - 1);
@@ -268,9 +304,8 @@ export default function RegisterPatientScreen() {
                 secureTextEntry
                 error={errors.password}
               />
-            </View>
-          )}
-
+              </View>
+              )}
           {step === 2 && (
             <View style={styles.stepContent}>
               <Text style={styles.stepHeading}>Your pregnancy</Text>
@@ -278,16 +313,16 @@ export default function RegisterPatientScreen() {
 
               <Card style={styles.weekCard} variant="outlined">
                 <Text style={styles.weekLabel}>Weeks Pregnant</Text>
-                <Text style={styles.weekNumber}>{weeksPregnant} weeks</Text>
-                <Text style={styles.fetalSize}>{fetalSize(weeksPregnant)}</Text>
+                <Text style={styles.weekNumber}>{gestationalWeek} weeks</Text>
+                <Text style={styles.fetalSize}>{fetalSize(gestationalWeek)}</Text>
                 <View style={styles.weekSliderRow}>
-                  <TouchableOpacity onPress={() => setWeeksPregnant(w => Math.max(4, w - 1))} style={styles.weekBtn}>
+                  <TouchableOpacity onPress={() => setGestationalWeek(w => Math.max(4, w - 1))} style={styles.weekBtn}>
                     <Text style={styles.weekBtnText}>−</Text>
                   </TouchableOpacity>
                   <View style={styles.weekTrack}>
-                    <View style={[styles.weekFill, { width: `${((weeksPregnant - 4) / 38) * 100}%` }]} />
+                    <View style={[styles.weekFill, { width: `${((gestationalWeek - 4) / 38) * 100}%` }]} />
                   </View>
-                  <TouchableOpacity onPress={() => setWeeksPregnant(w => Math.min(42, w + 1))} style={styles.weekBtn}>
+                  <TouchableOpacity onPress={() => setGestationalWeek(w => Math.min(42, w + 1))} style={styles.weekBtn}>
                     <Text style={styles.weekBtnText}>+</Text>
                   </TouchableOpacity>
                 </View>
@@ -296,16 +331,16 @@ export default function RegisterPatientScreen() {
               <Card style={styles.stepperCard} variant="outlined">
                 <Stepper
                   label="Previous Pregnancies"
-                  value={prevPregnancies}
-                  onIncrement={() => setPrevPregnancies(v => Math.min(10, v + 1))}
-                  onDecrement={() => setPrevPregnancies(v => Math.max(0, v - 1))}
+                  value={gravida}
+                  onIncrement={() => setGravida(v => Math.min(10, v + 1))}
+                  onDecrement={() => setGravida(v => Math.max(0, v - 1))}
                 />
                 <View style={styles.divider} />
                 <Stepper
                   label="Previous Deliveries"
-                  value={prevDeliveries}
-                  onIncrement={() => setPrevDeliveries(v => Math.min(10, v + 1))}
-                  onDecrement={() => setPrevDeliveries(v => Math.max(0, v - 1))}
+                  value={parity}
+                  onIncrement={() => setParity(v => Math.min(10, v + 1))}
+                  onDecrement={() => setParity(v => Math.max(0, v - 1))}
                 />
               </Card>
 
@@ -390,10 +425,15 @@ export default function RegisterPatientScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
+        {submitError ? (
+          <Text style={styles.submitError}>
+            {submitError}
+          </Text>
+        ) : null}
         <TouchableOpacity onPress={() => router.replace('/login')} style={styles.loginLink}>
           <Text style={styles.loginText}>Already have an account? Log In</Text>
         </TouchableOpacity>
-        <Button label={ctaLabel} onPress={handleNext} loading={loading} fullWidth size="lg" />
+        <Button label={ctaLabel} onPress={step === TOTAL_STEPS ? handleFinish : handleNext} loading={loading} fullWidth size="lg" />
       </View>
     </View>
   );
@@ -470,4 +510,11 @@ const styles = StyleSheet.create({
   footer: { padding: Spacing.base, paddingBottom: Platform.OS === 'web' ? Spacing.xl : 40, backgroundColor: Colors.surface, borderTopWidth: 1, borderTopColor: Colors.border, gap: Spacing.md },
   loginLink: { alignItems: 'center', paddingVertical: Spacing.sm },
   loginText: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.primary },
+  submitError: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    color: Colors.danger,
+    textAlign: 'center',
+    marginTop: Spacing.sm,
+  },
 });

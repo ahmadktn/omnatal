@@ -1,6 +1,6 @@
 // app/(patient)/screens/daily-history.tsx
 
-import React, { useState, memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -21,48 +22,12 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
-
-const HISTORY = [
-  {
-    date: 'Today, Jun 3',
-    level: 'watch' as RiskLevel,
-    checkin: { type: 'voice', summary: 'Reported fatigue and foot swelling' },
-    bp: { value: '128/82', hr: '88' },
-    anemia: { value: 'Normal' },
-    chwNote: null,
-    expanded: true,
-  },
-  {
-    date: 'Yesterday, Jun 2',
-    level: 'low' as RiskLevel,
-    checkin: { type: 'chat', summary: 'Feeling well, mild back pain' },
-    bp: { value: '118/76', hr: '82' },
-    anemia: { value: 'Normal' },
-    chwNote: 'BP normal, weight stable at 72kg',
-    expanded: false,
-  },
-  {
-    date: 'Jun 1',
-    level: 'low' as RiskLevel,
-    checkin: { type: 'voice', summary: 'Good energy, no concerns' },
-    bp: null,
-    anemia: null,
-    chwNote: null,
-    expanded: false,
-  },
-  {
-    date: 'May 31',
-    level: 'watch' as RiskLevel,
-    checkin: { type: 'chat', summary: 'Headache, swollen ankles' },
-    bp: { value: '132/85', hr: '90' },
-    anemia: { value: 'Mild' },
-    chwNote: 'Advised rest and increased fluid intake',
-    expanded: false,
-  },
-];
+import { getRiskHistory } from '@/services/riskService';
 
 export default function DailyHistoryScreen() {
   const router = useRouter();
+  const [history, setHistory] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<number[]>([0]);
 
   const toggle = useCallback((i: number) => {
@@ -70,6 +35,102 @@ export default function DailyHistoryScreen() {
       prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i]
     );
   }, []);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await getRiskHistory();
+        const list = Array.isArray(data) ? data : [];
+
+        // Group by date and map to UI format
+        const mapped = list.map((item: any, i: number) => ({
+          date: item.created_at
+            ? new Date(item.created_at).toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              })
+            : `Day ${i + 1}`,
+          level: item.level === 'red' 
+            ? 'act_now' 
+            : item.level === 'yellow' || item.level === 'orange'
+              ? 'watch' 
+              : 'low',
+          checkin: {
+            type: 'voice',
+            summary: item.explanation ?? 'Risk evaluated',
+          },
+          bp: null,
+          anemia: null,
+          chwNote: null,
+        }));
+        setHistory(mapped);
+      } catch {
+        setHistory([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, []);
+
+  if (loading) return (
+    <View style={{ flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: Colors.background }}>
+      <ActivityIndicator 
+        color={Colors.primary} size="large" />
+      <Text style={{
+        marginTop: 12,
+        color: Colors.textMuted,
+        fontFamily: FontFamily.regular,
+        fontSize: FontSize.base }}>
+        Loading history...
+      </Text>
+    </View>
+  );
+
+  if (!loading && history.length === 0) return (
+    <View style={{ flex: 1,
+      backgroundColor: Colors.background }}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          onPress={() => router.canGoBack()
+            ? router.back()
+            : router.replace(Routes.home as any)}
+          style={styles.backBtn}>
+          <Text style={styles.backText}>←</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>
+          Daily History
+        </Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <View style={{ flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 32, gap: 16 }}>
+        <Text style={{ fontSize: 64 }}>📋</Text>
+        <Text style={{
+          fontFamily: FontFamily.bold,
+          fontSize: FontSize.xl,
+          color: Colors.textPrimary,
+          textAlign: 'center' }}>
+          No history yet
+        </Text>
+        <Text style={{
+          fontFamily: FontFamily.regular,
+          fontSize: FontSize.base,
+          color: Colors.textMuted,
+          textAlign: 'center',
+          lineHeight: 24 }}>
+          Your daily check-ins and health
+          readings will appear here
+        </Text>
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -91,7 +152,7 @@ export default function DailyHistoryScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {HISTORY.map((day, i) => {
+        {history.map((day, i) => {
           const isExpanded = expanded.includes(i);
           const colors = getRiskColors(day.level);
 

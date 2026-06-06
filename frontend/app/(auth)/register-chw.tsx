@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
@@ -19,12 +18,20 @@ import {
   Spacing,
   Radius,
 } from '@/constants/theme';
-import { authService } from '@/services/authService';
+import {
+  registerUser,
+  loginUser,
+  saveToken,
+  saveRefreshToken,
+} from '@/services/authService';
+import { useAuthStore } from '@/store/authStore';
 import { moderateScale, responsivePadding } from '@/constants/responsive';
 
 export default function RegisterCHWScreen() {
   const router = useRouter();
+  const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [fullName, setFullName] = useState('');
@@ -43,36 +50,53 @@ export default function RegisterCHWScreen() {
       e.facilityName = 'Please enter your facility name';
     if (phone.replace(/\D/g, '').length < 10)
       e.phone = 'Please enter a valid phone number';
-    if (password.length < 8)
+    if (!password || password.length < 8)
       e.password = 'Password must be at least 8 characters';
     
     setErrors(e);
     return Object.keys(e).length === 0;
   }, [fullName, employeeId, facilityName, phone, password]);
 
-  const handleRegister = useCallback(async () => {
+  const handleCreate = useCallback(async () => {
     if (!validate()) return;
     setLoading(true);
+    setSubmitError('');
     try {
-      const formattedPhone = `+234${phone.replace(/^0+/, '')}`;
-      await authService.register({
-        phone: formattedPhone,
+      await registerUser({
+        phone: `+234${phone}`,
         password,
         role: 'chw',
         full_name: fullName.trim(),
-        // Backend CHWProfile might need separate fields, but RegisterRequest covers full_name
       });
-      
-      Alert.alert('Registration Successful', 'You can now log in to your account.', [
-        { text: 'Log In', onPress: () => router.replace('/login') }
-      ]);
+
+      const loginResult = await loginUser(
+        `+234${phone}`,
+        password
+      );
+
+      saveToken(loginResult.access_token);
+      saveRefreshToken(loginResult.refresh_token);
+
+      await setAuth(loginResult.access_token, {
+        id: loginResult.user_id,
+        fullName: fullName.trim(),
+        phoneNumber: `+234${phone}`,
+        role: 'chw',
+        employeeId: employeeId.trim(),
+        facilityName: facilityName.trim(),
+      });
+
+      router.replace('/(chw)/chw-home');
     } catch (error: any) {
-      console.error('Registration failed:', error);
-      Alert.alert('Registration Failed', error.response?.data?.detail || 'An error occurred during registration.');
+      setSubmitError(
+        error?.message ??
+        'Registration failed. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
-  }, [validate, fullName, phone, password, router]);
+  }, [validate, fullName, phone, password,
+      employeeId, facilityName, setAuth, router]);
 
   return (
     <View style={styles.container}>
@@ -158,9 +182,15 @@ export default function RegisterCHWScreen() {
           </Text>
         </View>
 
+        {submitError ? (
+          <Text style={styles.submitError}>
+            {submitError}
+          </Text>
+        ) : null}
+
         <Button
           label="Create Account"
-          onPress={handleRegister}
+          onPress={handleCreate}
           loading={loading}
           fullWidth
           size="lg"
@@ -211,4 +241,11 @@ const styles = StyleSheet.create({
   createBtn: { marginTop: Spacing.md },
   loginLink: { alignItems: 'center', paddingVertical: Spacing.md },
   loginText: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.secondary },
+  submitError: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
+    color: Colors.danger,
+    textAlign: 'center',
+    marginTop: Spacing.sm,
+  },
 });
