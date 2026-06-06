@@ -9,6 +9,32 @@ from app.utils.jwt import hash_password, verify_password, create_access_token, c
 from app.config import settings
 
 class AuthService:
+    async def _get_user_by_phone(self, phone: str, db: AsyncSession) -> User | None:
+        """Find a user by phone using a deterministic blind index.
+
+        Computes SHA-256 hex of the phone and queries `phone_hash` first for
+        efficient lookups. Falls back to decrypt-and-compare for existing
+        rows that may not have a `phone_hash` populated.
+        """
+        phone_hash = hashlib.sha256(phone.encode("utf-8")).hexdigest()
+        result = await db.execute(select(User).where(User.phone_hash == phone_hash))
+        user = result.scalar_one_or_none()
+        if user:
+            # double-check decrypted value matches (defense in depth)
+            try:
+                if user.phone == phone:
+                    return user
+            except Exception:
+                pass
+
+        # Fallback: scan decrypted values for backwards compatibility
+        result = await db.execute(select(User))
+        users = result.scalars().all()
+        for u in users:
+            if u.phone == phone:
+                return u
+        return None
+
     async def register(self, data: RegisterRequest, db: AsyncSession) -> User:
         # Check if user already exists
         # Note: phone is encrypted in DB, so we need to be careful with searches
@@ -23,12 +49,14 @@ class AuthService:
         # TO-DO: For a real app, use a blind index (hash) for unique lookups of encrypted fields.
         # For now, let's try a simple select.
         
-        result = await db.execute(select(User).where(User.phone == data.phone))
-        if result.scalar_one_or_none():
+        existing = await self._get_user_by_phone(data.phone, db)
+        if existing:
             raise HTTPException(status_code=400, detail="Phone number already registered")
 
+        phone_hash = hashlib.sha256(data.phone.encode("utf-8")).hexdigest()
         user = User(
             phone=data.phone,
+            phone_hash=phone_hash,
             password_hash=hash_password(data.password),
             role=data.role
         )
@@ -51,8 +79,7 @@ class AuthService:
         return user
 
     async def login(self, data: LoginRequest, db: AsyncSession) -> TokenResponse:
-        result = await db.execute(select(User).where(User.phone == data.phone))
-        user = result.scalar_one_or_none()
+        user = await self._get_user_by_phone(data.phone, db)
 
         if not user or not verify_password(data.password, user.password_hash):
             raise HTTPException(status_code=401, detail="Invalid phone number or password")

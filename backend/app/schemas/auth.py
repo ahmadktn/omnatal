@@ -4,7 +4,7 @@ from uuid import UUID
 
 class RegisterRequest(BaseModel):
     phone: str = Field(..., description="User's phone number")
-    password: str = Field(..., min_length=8)
+    password: str = Field(..., min_length=8, max_length=72, description="Password (8-72 characters)")
     role: Literal["patient", "chw"]
     full_name: str
     # Optional fields for patient profile
@@ -15,7 +15,7 @@ class RegisterRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     phone: str
-    password: str
+    password: str = Field(..., max_length=72, description="Password (max 72 characters)")
 
 class TokenResponse(BaseModel):
     access_token: str

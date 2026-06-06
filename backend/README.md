@@ -44,6 +44,17 @@ The Omnatal Backend is a robust, secure, and offline-tolerant API designed to su
    ```
    The API will be available at `http://localhost:8000`.
 
+### Docker
+
+If you prefer Docker, the backend image now runs Alembic migrations automatically on startup. Use this compose setup for local deployment:
+
+```bash
+cd ..
+docker compose up --build
+```
+
+The backend container will wait for PostgreSQL, apply `alembic upgrade head`, and then start `uvicorn`.
+
 ## 🛠 Tech Stack
 
 | Layer | Choice |

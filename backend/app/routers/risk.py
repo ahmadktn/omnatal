@@ -7,7 +7,7 @@ from app.dependencies import get_current_user
 from app.models.user_patient import User
 from sqlalchemy import select
 from app.models.events import RiskEvent
-from typing import List
+from typing import List, Optional
 
 router = APIRouter()
 
@@ -32,7 +32,7 @@ async def evaluate_risk(
     patient_id = profile.id if profile else None
     return await risk_service.evaluate_risk(body, db=db, patient_id=patient_id)
 
-@router.get("/latest", response_model=RiskEvaluateResponse)
+@router.get("/latest", response_model=Optional[RiskEvaluateResponse])
 async def get_latest_risk(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)

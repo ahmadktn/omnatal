@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     ENCRYPTION_KEY: str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 
     # Cencori AI
-    CENCORI_API_KEY: str = ""
-    CENCORI_MODEL: str = "gpt-4o"
+    CENCORI_API_KEY: str = "csk_e76e9de3e399a8be87d0a2f7a8f834a9b5f7c0c2d5eccb7c"
+    CENCORI_MODEL: str = "llama-3.3-70b-versatile"
 
     # Expo
     EXPO_ACCESS_TOKEN: str = ""

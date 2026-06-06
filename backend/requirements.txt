@@ -6,7 +6,8 @@ pydantic[email]
 alembic
 asyncpg
 python-jose[cryptography]
-passlib[bcrypt]
+passlib[bcrypt,argon2]
+argon2-cffi
 cryptography
 httpx
 loguru
