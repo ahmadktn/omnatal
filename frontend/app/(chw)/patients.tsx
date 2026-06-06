@@ -1,6 +1,6 @@
-// app/(chw)/chw-home.tsx
+// app/(chw)/patients.tsx
 
-import React, { useState, memo, useCallback, useMemo } from 'react';
+import React, { useState, memo, useCallback, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -21,17 +22,9 @@ import {
   Shadow,
   getRiskColors,
 } from '@/constants/theme';
-import { Routes } from '@/constants/routes';
-import { useAuthStore } from '@/store/authStore';
-import { RiskLevel } from '@/types';
-
-const PATIENTS = [
-  { id: '1', name: 'Amina Yusuf', week: 20, level: 'act_now' as RiskLevel, lastCheckIn: '3 hours ago', phone: '+2348001111111' },
-  { id: '2', name: 'Fatima Bello', week: 32, level: 'watch' as RiskLevel, lastCheckIn: 'Today, 8:00 AM', phone: '+2348002222222' },
-  { id: '3', name: 'Hauwa Musa', week: 16, level: 'low' as RiskLevel, lastCheckIn: 'Yesterday', phone: '+2348003333333' },
-  { id: '4', name: 'Zainab Usman', week: 28, level: 'watch' as RiskLevel, lastCheckIn: 'Yesterday', phone: '+2348004444444' },
-  { id: '5', name: 'Maryam Sani', week: 38, level: 'low' as RiskLevel, lastCheckIn: '2 days ago', phone: '+2348005555555' },
-];
+import { useCHWStore } from '@/store/chwStore';
+import { chwService } from '@/services/chwService';
+import { PatientSummary } from '@/types';
 
 const FILTER_TABS = ['All', 'Red', 'Yellow', 'Green'];
 
@@ -39,11 +32,17 @@ const PatientCard = memo(({
   patient,
   onPress,
 }: {
-  patient: typeof PATIENTS[0];
+  patient: PatientSummary;
   onPress: () => void;
 }) => {
-  const colors = getRiskColors(patient.level);
-  const isRed = patient.level === 'act_now';
+  const colors = getRiskColors(patient.riskStatus);
+  const isRed = patient.riskStatus === 'red';
+
+  const lastActiveStr = useMemo(() => {
+    if (!patient.lastCheckIn) return 'Never';
+    const date = new Date(patient.lastCheckIn);
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }, [patient.lastCheckIn]);
 
   return (
     <TouchableOpacity
@@ -54,127 +53,77 @@ const PatientCard = memo(({
         isRed && styles.patientCardRed,
       ]}
     >
-      {/* Avatar */}
       <View style={[styles.patientAvatar, { backgroundColor: colors.bg }]}>
         <Text style={[styles.patientAvatarText, { color: colors.text }]}>
-          {patient.name.charAt(0)}
+          {patient.fullName.charAt(0)}
         </Text>
       </View>
 
-      {/* Info */}
       <View style={styles.patientInfo}>
-        <Text style={styles.patientName}>{patient.name}</Text>
+        <Text style={styles.patientName}>{patient.fullName}</Text>
         <Text style={styles.patientMeta}>
-          Week {patient.week} · Last check-in {patient.lastCheckIn}
+          Week {patient.gestationalWeek} · Last activity {lastActiveStr}
         </Text>
-        <RiskPill level={patient.level} size="sm" />
+        <RiskPill level={patient.riskStatus} size="sm" />
       </View>
 
-      {/* Right */}
       <Text style={styles.patientArrow}>›</Text>
     </TouchableOpacity>
   );
 });
 
-export default function CHWHomeScreen() {
+export default function PatientsListScreen() {
   const router = useRouter();
-  const { user, logout } = useAuthStore();
+  const { patients, setPatients } = useCHWStore();
+  
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
+  const [loading, setLoading] = useState(true);
 
-  const firstName = useMemo(() =>
-    user?.fullName?.split(' ')[0] ?? 'Nurse',
-    [user?.fullName]
-  );
+  useEffect(() => {
+    const fetchPatients = async () => {
+      try {
+        const data = await chwService.getPatients();
+        setPatients(data);
+      } catch (e) {
+        console.error('Error fetching patients:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatients();
+  }, [setPatients]);
 
   const filtered = useMemo(() => {
-    let list = PATIENTS;
+    let list = patients;
 
     if (search.trim()) {
       list = list.filter(p =>
-        p.name.toLowerCase().includes(search.toLowerCase())
+        p.fullName.toLowerCase().includes(search.toLowerCase())
       );
     }
 
-    if (activeFilter === 'Red') list = list.filter(p => p.level === 'act_now');
-    else if (activeFilter === 'Yellow') list = list.filter(p => p.level === 'watch');
-    else if (activeFilter === 'Green') list = list.filter(p => p.level === 'low');
+    if (activeFilter === 'Red') list = list.filter(p => p.riskStatus === 'red');
+    else if (activeFilter === 'Yellow') list = list.filter(p => p.riskStatus === 'yellow');
+    else if (activeFilter === 'Green') list = list.filter(p => p.riskStatus === 'green');
 
-    // Sort red alerts to top
     return [...list].sort((a, b) => {
-      if (a.level === 'act_now' && b.level !== 'act_now') return -1;
-      if (b.level === 'act_now' && a.level !== 'act_now') return 1;
+      if (a.riskStatus === 'red' && b.riskStatus !== 'red') return -1;
+      if (b.riskStatus === 'red' && a.riskStatus !== 'red') return 1;
       return 0;
     });
-  }, [search, activeFilter]);
-
-  const redCount = useMemo(() =>
-    PATIENTS.filter(p => p.level === 'act_now').length,
-    []
-  );
+  }, [patients, search, activeFilter]);
 
   const handlePatientPress = useCallback((id: string) => {
     router.push(`/(chw)/patient-detail?id=${id}` as any);
   }, [router]);
 
-  const handleLogout = useCallback(() => {
-    logout();
-    router.replace('/(auth)/role-select' as any);
-  }, [logout, router]);
-
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Good morning,</Text>
-          <Text style={styles.name}>{firstName} 👋</Text>
-        </View>
-        <View style={styles.headerRight}>
-          {redCount > 0 && (
-            <View style={styles.alertBadge}>
-              <Text style={styles.alertBadgeText}>
-                🚨 {redCount} Alert{redCount > 1 ? 's' : ''}
-              </Text>
-            </View>
-          )}
-          <TouchableOpacity
-            onPress={handleLogout}
-            style={styles.logoutBtn}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.logoutText}>↩</Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={styles.headerTitle}>All Patients</Text>
       </View>
 
-      {/* Stats Row */}
-      <View style={styles.statsRow}>
-        <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{PATIENTS.length}</Text>
-          <Text style={styles.statLabel}>Total</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskActNow }]}>
-          <Text style={[styles.statNumber, { color: Colors.danger }]}>
-            {PATIENTS.filter(p => p.level === 'act_now').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.danger }]}>Critical</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskWatch }]}>
-          <Text style={[styles.statNumber, { color: Colors.warning }]}>
-            {PATIENTS.filter(p => p.level === 'watch').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.warning }]}>Watch</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskLow }]}>
-          <Text style={[styles.statNumber, { color: Colors.success }]}>
-            {PATIENTS.filter(p => p.level === 'low').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.success }]}>Safe</Text>
-        </View>
-      </View>
-
-      {/* Search */}
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>
           <Text style={styles.searchIcon}>🔍</Text>
@@ -188,7 +137,6 @@ export default function CHWHomeScreen() {
         </View>
       </View>
 
-      {/* Filter Pills */}
       <View style={styles.filterRow}>
         {FILTER_TABS.map(tab => (
           <TouchableOpacity
@@ -210,13 +158,14 @@ export default function CHWHomeScreen() {
         ))}
       </View>
 
-      {/* Patient List */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {filtered.length === 0 ? (
+        {loading ? (
+          <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 40 }} />
+        ) : filtered.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>🔍</Text>
             <Text style={styles.emptyText}>No patients found</Text>
@@ -238,77 +187,21 @@ export default function CHWHomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.secondary,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
-  greeting: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  name: {
+  headerTitle: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xl,
-    color: Colors.surface,
-  },
-  headerRight: {
-    alignItems: 'flex-end',
-    gap: Spacing.sm,
-  },
-  alertBadge: {
-    backgroundColor: Colors.danger,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.pill,
-  },
-  alertBadgeText: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: FontSize.sm,
-    color: Colors.surface,
-  },
-  logoutBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoutText: { fontSize: 18, color: Colors.surface },
-  statsRow: {
-    flexDirection: 'row',
-    padding: Spacing.base,
-    gap: Spacing.sm,
-    backgroundColor: Colors.secondary,
-    paddingBottom: Spacing.xl,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: Radius.card,
-    padding: Spacing.sm,
-    alignItems: 'center',
-  },
-  statNumber: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.xl,
-    color: Colors.surface,
-  },
-  statLabel: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    color: 'rgba(255,255,255,0.7)',
-    marginTop: 2,
+    color: Colors.textPrimary,
   },
   searchRow: {
     paddingHorizontal: Spacing.base,
     paddingVertical: Spacing.md,
-    marginTop: -Spacing.lg,
   },
   searchBox: {
     flexDirection: 'row',
@@ -317,7 +210,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.input,
     paddingHorizontal: Spacing.md,
     gap: Spacing.sm,
-    ...Shadow.md,
+    ...Shadow.sm,
     minHeight: 48,
   },
   searchIcon: { fontSize: 18 },

@@ -11,12 +11,12 @@ from fastapi import Request
 router = APIRouter()
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
-@limiter.limit("3/hour")
+@limiter.limit("1000/minute")
 async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.register(body, db)
 
 @router.post("/login", response_model=TokenResponse)
-@limiter.limit("5/15minutes")
+@limiter.limit("1000/minute")
 async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.login(body, db)
 

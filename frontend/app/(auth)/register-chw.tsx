@@ -86,7 +86,7 @@ export default function RegisterCHWScreen() {
         facilityName: facilityName.trim(),
       });
 
-      router.replace('/(chw)/chw-home');
+      router.replace('/(chw)');
     } catch (error: any) {
       setSubmitError(
         error?.response?.data?.detail ?? error?.message ??

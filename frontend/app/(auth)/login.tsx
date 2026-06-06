@@ -80,7 +80,7 @@ export default function LoginScreen() {
       });
 
       if (result.role === 'chw') {
-        router.replace('/(chw)/chw-home');
+        router.replace('/(chw)');
       } else {
         router.replace('/(patient)/home');
       }

@@ -10,32 +10,24 @@ export interface ClinicalReadingPayload {
   notes: string;
 }
 
-export const getPatients = async (): Promise<any> => {
-  const response = await api.get('/chw/patients');
-  return response.data;
-};
+export const chwService = {
+  getPatients: async (): Promise<any> => {
+    const response = await api.get('/chw/patients');
+    return response.data;
+  },
 
-export const getPatientDetail = async (
-  patientId: string
-): Promise<any> => {
-  const response = await api.get(
-    `/chw/patients/${patientId}`
-  );
-  return response.data;
-};
+  getPatientDetail: async (patientId: string): Promise<any> => {
+    const response = await api.get(`/chw/patients/${patientId}`);
+    return response.data;
+  },
 
-export const addClinicalReading = async (
-  patientId: string,
-  data: ClinicalReadingPayload
-): Promise<any> => {
-  const response = await api.post(
-    `/chw/patients/${patientId}/readings`,
-    data
-  );
-  return response.data;
-};
+  submitReading: async (patientId: string, data: ClinicalReadingPayload): Promise<any> => {
+    const response = await api.post(`/chw/patients/${patientId}/readings`, data);
+    return response.data;
+  },
 
-export const getCHWAlerts = async (): Promise<any> => {
-  const response = await api.get('/chw/alerts');
-  return response.data;
+  getCHWAlerts: async (): Promise<any> => {
+    const response = await api.get('/chw/alerts');
+    return response.data;
+  }
 };
