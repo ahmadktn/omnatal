@@ -1,0 +1,34 @@
+# Personalization
+
+Dynamic variables let you inject per-call context into an agent's system prompt at call time.
+
+## Dynamic variables
+
+Define `{{placeholders}}` anywhere in `system_prompt`, then supply values in `dynamic_variables`. Aethex replaces every placeholder before the first LLM call. This lets a single agent configuration serve many contexts — different companies, promotions, customer names — without duplicating agents.
+
+After setting variables, you can override them per-call via `POST /calls/trigger` by passing `dynamic_variables` in the call payload.
+
+**Set variables on the agent**
+
+```bash
+curl -X PATCH https://api.aethexai.com/api/v1/agents/$AGENT_ID \
+  -H "X-API-Key: $AETHEX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "system_prompt": "You are a support agent for {{company_name}}. The customer name is {{customer_name}}.",
+    "dynamic_variables": {
+      "company_name": "Acme Corp",
+      "customer_name": "Alice"
+    }
+  }'
+```
+
+## Metadata
+
+The `metadata` field accepts any flat JSON object and is stored alongside the agent. It is not visible to the LLM and does not affect call behaviour. Use it to tag agents for your own bookkeeping — team ownership, product line, prompt version, A/B test group — so you can filter agents in your own dashboards.
+
+Metadata is returned as-is on every agent read.
+
+## Next
+
+Now that your agent is configured, wire it to a phone number or trigger calls programmatically. See [Phone numbers](/docs/concepts/phone-numbers) or the [API reference](/docs/api-reference).

@@ -1,12 +1,11 @@
 // app/(patient)/screens/voice-checkin.tsx
 
-import React, { useState, useEffect, useCallback, memo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
   Animated,
   Platform,
 } from 'react-native';
@@ -21,30 +20,56 @@ import {
   Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
-import { VoiceModel } from '@/services/voiceService';
-import { patientService } from '@/services/patientService';
+import { voiceService } from '@/services/voiceService';
 import { useAuthStore } from '@/store/authStore';
 
-const MOCK_TRANSCRIPT = [
-  { speaker: 'amara', text: "Hi Amina! I'm Amara. How are you feeling today?" },
-  { speaker: 'user', text: "I've been feeling a bit tired and my feet are swollen." },
-  { speaker: 'amara', text: "I'm sorry to hear that. Swelling in the feet can be common in pregnancy. Have you noticed any swelling in your hands or face as well?" },
-  { speaker: 'user', text: "A little bit in my hands, yes." },
-  { speaker: 'amara', text: "Thank you for sharing that. Any headaches or changes in your vision recently?" },
-];
+let RTCPeerConnection: any;
+let mediaDevices: any;
+let RTCView: any;
+let MediaStream: any;
+
+if (Platform.OS !== 'web') {
+  const webrtc = require('react-native-webrtc');
+  RTCPeerConnection = webrtc.RTCPeerConnection;
+  mediaDevices = webrtc.mediaDevices;
+  RTCView = webrtc.RTCView;
+  MediaStream = webrtc.MediaStream;
+} else {
+  RTCPeerConnection = window.RTCPeerConnection || (window as any).webkitRTCPeerConnection;
+  mediaDevices = navigator.mediaDevices;
+  MediaStream = window.MediaStream;
+  RTCView = ({ stream, style }: any) => {
+    return (
+      <audio
+        ref={(ref) => {
+          if (ref && stream) {
+            ref.srcObject = stream;
+          }
+        }}
+        autoPlay
+        style={style as any}
+      />
+    );
+  };
+}
 
 export default function VoiceCheckInScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
+  
   const [isActive, setIsActive] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
-  const [visibleMessages, setVisibleMessages] = useState(1);
-  const [selectedModel, setSelectedModel] = useState<VoiceModel>('aethex');
-  const [showModelPicker, setShowModelPicker] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [statusText, setStatusText] = useState('Ready');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  
+  const [pc, setPc] = useState<any>(null);
+  const [remoteStream, setRemoteStream] = useState<any>(null);
+  const [localStream, setLocalStream] = useState<any>(null);
   
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
+  // Pulse animation when active
   useEffect(() => {
     if (!isActive) return;
     const pulse = Animated.loop(
@@ -55,53 +80,101 @@ export default function VoiceCheckInScreen() {
     );
     pulse.start();
 
-    const interval = setInterval(() => {
-      setVisibleMessages(v => {
-        if (v >= MOCK_TRANSCRIPT.length) {
-          clearInterval(interval);
-          finalizeCheckIn();
-          return v;
-        }
-        return v + 1;
-      });
-    }, 2000);
-
-    return () => {
-      pulse.stop();
-      clearInterval(interval);
-    };
+    return () => pulse.stop();
   }, [isActive, pulseAnim]);
 
-  const finalizeCheckIn = useCallback(async () => {
-    if (user?.id) {
+  const endCall = useCallback(() => {
+    if (localStream) {
+      localStream.getTracks().forEach((t: any) => t.stop());
+      setLocalStream(null);
+    }
+    if (pc) {
+      pc.close();
+      setPc(null);
+    }
+    setRemoteStream(null);
+    setIsActive(false);
+    setIsComplete(true);
+    setStatusText('Session complete');
+  }, [localStream, pc]);
+
+  const handleStart = async () => {
+    setIsActive(true);
+    setErrorMsg('');
+    setStatusText('Connecting to Aethex AI...');
+
+    try {
+      // 1. Get session from our backend proxy
+      const session = await voiceService.connect();
+      setSessionId(session.session_id);
+      
+      // 2. Build PeerConnection with ICE config
+      const peerConn = new RTCPeerConnection(session.ice_config);
+      setPc(peerConn);
+
+      peerConn.addEventListener('connectionstatechange', () => {
+        if (peerConn.connectionState === 'connected') {
+          setStatusText('Listening...');
+        } else if (['failed', 'closed', 'disconnected'].includes(peerConn.connectionState)) {
+          endCall();
+        }
+      });
+
+      peerConn.addEventListener('track', (event: any) => {
+        if (event.streams && event.streams[0]) {
+          setRemoteStream(event.streams[0]);
+        }
+      });
+
+      // 3. Get User Mic
+      const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+      setLocalStream(stream);
+      stream.getTracks().forEach((t: any) => peerConn.addTrack(t, stream));
+
+      // 4. Create Offer
+      const offer = await peerConn.createOffer({});
+      await peerConn.setLocalDescription(offer);
+
+      // Wait for ICE gathering
+      if (peerConn.iceGatheringState !== 'complete') {
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('ICE gathering timed out')), 10000);
+          peerConn.addEventListener('icegatheringstatechange', () => {
+            if (peerConn.iceGatheringState === 'complete') {
+              clearTimeout(timeout);
+              resolve();
+            }
+          });
+        });
+      }
+
+      // 5. Send Offer to Aethex via Proxy
+      const { sdp, type } = peerConn.localDescription;
+      const answer = await voiceService.sendOffer(session.session_id, sdp, type);
+      
+      // Set Remote Description
+      await peerConn.setRemoteDescription(answer);
+
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to connect');
+      setStatusText('Error');
+      endCall();
+    }
+  };
+
+  const handleEndAndProceed = async () => {
+    endCall();
+    if (sessionId && user) {
       try {
-        await patientService.submitCheckIn(user.id, {
-          type: 'voice',
-          summary: 'Reported fatigue and swelling in feet and hands.',
-          riskLevel: 'yellow',
-          transcript: MOCK_TRANSCRIPT.map(m => `${m.speaker}: ${m.text}`).join('\n'),
-          symptoms: { fatigue: true, swelling: true, headache: false },
-          timestamp: new Date().toISOString(),
-        }, (user as any).gestationalWeek);
-      } catch (e) {
-        console.error('Failed to save check-in:', e);
+        setStatusText('Saving results...');
+        // generate a local UUID for the checkin
+        const localId = crypto.randomUUID ? crypto.randomUUID() : '123e4567-e89b-12d3-a456-426614174000'; // fallback
+        await voiceService.finalize(sessionId, user.id, localId);
+      } catch (err) {
+        console.error('Failed to finalize voice checkin', err);
       }
     }
-    setIsComplete(true);
-    setIsActive(false);
-  }, [user]);
-
-  const handleStart = useCallback(() => setIsActive(true), []);
-
-  const handleEnd = useCallback(() => {
     router.replace(Routes.riskDetail as any);
-  }, [router]);
-
-  const toggleModelPicker = () => setShowModelPicker(!showModelPicker);
-
-  const selectModel = (model: VoiceModel) => {
-    setSelectedModel(model);
-    setShowModelPicker(false);
   };
 
   return (
@@ -114,62 +187,11 @@ export default function VoiceCheckInScreen() {
         >
           <Text style={styles.backText}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Voice Check-in</Text>
-        
-        {/* Model Selector */}
-        <TouchableOpacity 
-          style={styles.modelSelector}
-          onPress={toggleModelPicker}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.modelEmoji}>
-            {selectedModel === 'aethex' ? '⚡️' : '🧠'}
-          </Text>
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>AI Voice Check-in</Text>
+        <View style={{ width: 40 }} />
       </View>
 
-      {/* Model Picker Overlay */}
-      {showModelPicker && (
-        <View style={styles.pickerOverlay}>
-          <TouchableOpacity 
-            style={styles.pickerBackdrop} 
-            onPress={() => setShowModelPicker(false)}
-          />
-          <View style={styles.pickerCard}>
-            <Text style={styles.pickerTitle}>Select AI Model</Text>
-            
-            <TouchableOpacity 
-              style={[styles.modelOption, selectedModel === 'aethex' && styles.modelOptionActive]}
-              onPress={() => selectModel('aethex')}
-            >
-              <View style={styles.modelIcon}>
-                <Text style={styles.modelEmoji}>⚡️</Text>
-              </View>
-              <View style={styles.modelInfo}>
-                <Text style={styles.modelName}>Aethex (Default)</Text>
-                <Text style={styles.modelDesc}>High-speed voice processing</Text>
-              </View>
-              {selectedModel === 'aethex' && <Text style={styles.check}>✓</Text>}
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={[styles.modelOption, selectedModel === 'yarn-gpt' && styles.modelOptionActive]}
-              onPress={() => selectModel('yarn-gpt')}
-            >
-              <View style={[styles.modelIcon, { backgroundColor: Colors.secondaryLight }]}>
-                <Text style={styles.modelEmoji}>🧠</Text>
-              </View>
-              <View style={styles.modelInfo}>
-                <Text style={styles.modelName}>Yarn GPT</Text>
-                <Text style={styles.modelDesc}>Advanced reasoning & context</Text>
-              </View>
-              {selectedModel === 'yarn-gpt' && <Text style={styles.check}>✓</Text>}
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* Agent */}
+      {/* Main Agent Area */}
       <View style={styles.agentArea}>
         <Animated.View style={[
           styles.avatarOuter,
@@ -179,10 +201,10 @@ export default function VoiceCheckInScreen() {
             <Text style={styles.avatarEmoji}>🌸</Text>
           </View>
         </Animated.View>
-        <Text style={styles.agentName}>Amara</Text>
-        <Text style={styles.agentRole}>
-          Powered by {selectedModel === 'aethex' ? 'Aethex' : 'Yarn GPT'}
-        </Text>
+        
+        <Text style={styles.agentName}>Omnatal Agent</Text>
+        <Text style={styles.agentRole}>Powered by Aethex Voice AI</Text>
+        
         <View style={[
           styles.statusPill,
           { backgroundColor: isActive ? Colors.success + '20' : Colors.border },
@@ -195,34 +217,26 @@ export default function VoiceCheckInScreen() {
             styles.statusText,
             { color: isActive ? Colors.success : Colors.textMuted },
           ]}>
-            {isActive ? 'Listening...' : isComplete ? 'Session complete' : 'Ready'}
+            {statusText}
           </Text>
         </View>
+
+        {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+
+        {/* Hidden RTCView to play the remote audio stream */}
+        {remoteStream && (
+          Platform.OS === 'web' ? (
+            <RTCView stream={remoteStream} style={{ width: 0, height: 0 }} />
+          ) : (
+            <RTCView 
+              streamURL={(remoteStream as MediaStream).toURL()} 
+              style={{ width: 0, height: 0 }} 
+            />
+          )
+        )}
       </View>
 
-      {/* Transcript */}
-      <ScrollView
-        style={styles.transcript}
-        contentContainerStyle={styles.transcriptContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {MOCK_TRANSCRIPT.slice(0, visibleMessages).map((msg, i) => (
-          <View
-            key={i}
-            style={[
-              styles.bubble,
-              msg.speaker === 'user' ? styles.bubbleUser : styles.bubbleAmara,
-            ]}
-          >
-            <Text style={[
-              styles.bubbleText,
-              msg.speaker === 'user' ? styles.bubbleTextUser : styles.bubbleTextAmara,
-            ]}>
-              {msg.text}
-            </Text>
-          </View>
-        ))}
-      </ScrollView>
+      <View style={{ flex: 1 }} />
 
       {/* Controls */}
       <View style={styles.controls}>
@@ -237,7 +251,7 @@ export default function VoiceCheckInScreen() {
         {isActive && (
           <Button
             label="⏹  End Session"
-            onPress={handleEnd}
+            onPress={endCall}
             variant="outline"
             fullWidth
             size="lg"
@@ -246,7 +260,7 @@ export default function VoiceCheckInScreen() {
         {isComplete && (
           <Button
             label="View My Results →"
-            onPress={handleEnd}
+            onPress={handleEndAndProceed}
             fullWidth
             size="lg"
           />
@@ -267,7 +281,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    zIndex: 10,
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center' },
   backText: { fontSize: 24, color: Colors.primary },
@@ -278,151 +291,61 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     color: Colors.textPrimary,
   },
-  modelSelector: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Shadow.sm,
-  },
-  modelEmoji: { fontSize: 20 },
-  pickerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 100,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pickerBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  pickerCard: {
-    width: '85%',
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    padding: Spacing.lg,
-    gap: Spacing.md,
-    ...Shadow.lg,
-  },
-  pickerTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.lg,
-    color: Colors.textPrimary,
-    marginBottom: Spacing.xs,
-  },
-  modelOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    gap: Spacing.md,
-  },
-  modelOptionActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primaryLight,
-  },
-  modelIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modelInfo: { flex: 1 },
-  modelName: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: FontSize.base,
-    color: Colors.textPrimary,
-  },
-  modelDesc: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    color: Colors.textMuted,
-  },
-  check: {
-    fontSize: 18,
-    color: Colors.primary,
-    fontFamily: FontFamily.bold,
-  },
   agentArea: {
+    flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: Spacing.xl,
-    gap: Spacing.sm,
-    backgroundColor: Colors.surface,
+    gap: Spacing.md,
   },
   avatarOuter: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInner: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarEmoji: { fontSize: 40 },
+  avatarEmoji: { fontSize: 50 },
   agentName: {
     fontFamily: FontFamily.display,
-    fontSize: FontSize.xl,
+    fontSize: FontSize.xxl,
     color: Colors.primary,
+    marginTop: Spacing.md,
   },
   agentRole: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
+    fontSize: FontSize.base,
     color: Colors.textMuted,
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
     borderRadius: Radius.pill,
-    marginTop: Spacing.xs,
+    marginTop: Spacing.md,
   },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusText: { fontFamily: FontFamily.medium, fontSize: FontSize.sm },
-  transcript: { flex: 1 },
-  transcriptContent: {
-    padding: Spacing.base,
-    gap: Spacing.md,
-    paddingBottom: Spacing.xl,
-  },
-  bubble: {
-    maxWidth: '80%',
-    borderRadius: Radius.card,
-    padding: Spacing.md,
-  },
-  bubbleAmara: {
-    backgroundColor: Colors.primaryLight,
-    alignSelf: 'flex-start',
-    borderBottomLeftRadius: 4,
-  },
-  bubbleUser: {
-    backgroundColor: Colors.secondary,
-    alignSelf: 'flex-end',
-    borderBottomRightRadius: 4,
-  },
-  bubbleText: {
+  statusDot: { width: 10, height: 10, borderRadius: 5 },
+  statusText: { fontFamily: FontFamily.medium, fontSize: FontSize.base },
+  errorText: {
+    color: Colors.danger,
+    marginTop: Spacing.md,
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.base,
-    lineHeight: 22,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.lg,
   },
-  bubbleTextAmara: { color: Colors.primary },
-  bubbleTextUser: { color: Colors.surface },
   controls: {
-    padding: Spacing.base,
+    padding: Spacing.lg,
     paddingBottom: Platform.OS === 'web' ? Spacing.xl : Spacing.xxxl,
     backgroundColor: Colors.surface,
     borderTopWidth: 1,

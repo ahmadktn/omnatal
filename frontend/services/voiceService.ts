@@ -8,46 +8,40 @@
 
 export type VoiceModel = 'aethex' | 'yarn-gpt';
 
-export interface VoiceApiResponse {
-  transcript: string;
-  audioUrl?: string;
-  isComplete: boolean;
+import api from './api';
+
+export interface WebRTCSession {
+  session_id: string;
+  ice_config: any;
+}
+
+export interface WebRTCAnswer {
+  sdp: string;
+  type: string;
+  pc_id: string;
 }
 
 class VoiceService {
-  /**
-   * Sends audio data to the Aethex API
-   * In a real implementation, this would likely be a streaming WebSocket 
-   * or a POST request with multipart/form-data.
-   */
-  async processVoice(audioBase64: string, model: VoiceModel = 'aethex'): Promise<VoiceApiResponse> {
-    console.log(`[VoiceService] Calling ${model} API...`);
-    
-    // Placeholder for real API call:
-    // const response = await fetch('https://api.aethex.ai/v1/process', {
-    //   method: 'POST',
-    //   headers: { 'Authorization': `Bearer YOUR_API_KEY` },
-    //   body: JSON.stringify({ audio: audioBase64 })
-    // });
-    // return await response.json();
-
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve({
-          transcript: "This is a mock response from the AI model.",
-          isComplete: false,
-        });
-      }, 1000);
-    });
+  async connect(): Promise<WebRTCSession> {
+    const response = await api.post('/voice/connect');
+    return response.data;
   }
 
-  /**
-   * Converts text to speech using the Aethex TTS model
-   */
-  async textToSpeech(text: string): Promise<string> {
-    console.log(`[VoiceService] Converting text to speech: ${text}`);
-    // Return a mock URI to an audio file
-    return 'https://example.com/mock-audio.mp3';
+  async sendOffer(session_id: string, sdp: string, type: string): Promise<WebRTCAnswer> {
+    const response = await api.post('/voice/offer', {
+      session_id,
+      sdp,
+      type
+    });
+    return response.data;
+  }
+
+  async finalize(session_id: string, patient_id: string, local_id: string): Promise<any> {
+    const response = await api.post(`/voice/${session_id}/finalize`, {
+      patient_id,
+      local_id
+    });
+    return response.data;
   }
 }
 

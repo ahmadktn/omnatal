@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     CENCORI_API_KEY: str = "csk_e76e9de3e399a8be87d0a2f7a8f834a9b5f7c0c2d5eccb7c"
     CENCORI_MODEL: str = "llama-3.3-70b-versatile"
 
+    # Aethex Voice AI
+    AETHEX_API_KEY: str = "ae_live_018c888cc1b21d07c79e72a01ffa1058"
+    AETHEX_AGENT_ID: str = "2dd5a357-e499-4abb-80e6-0ed3ee76d9c9"
+
     # Expo
     EXPO_ACCESS_TOKEN: str = ""
 

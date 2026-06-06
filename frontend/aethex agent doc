@@ -1,0 +1,81 @@
+# Agents
+
+An agent is the core configuration object in Aethex. It holds the voice, language, system prompt, and behaviour settings the pipeline uses on every call.
+
+## Quickstart
+
+Create your first agent with a single `POST /agents` call:
+
+```python
+import os, requests
+
+resp = requests.post(
+    "https://api.aethexai.com/api/v1/agents",
+    headers={"X-API-Key": os.environ["AETHEX_API_KEY"]},
+    json={
+        "name": "Acme Storage Support",
+        "system_prompt": "You are Maya, a friendly support agent for Acme Storage. Help with bookings, payments, and unit availability. Keep replies short.",
+        "first_message": "Hi, thanks for calling Acme Storage. This is Maya. How can I help?",
+        "voice_id": "Femi",
+        "language": "english",
+    },
+)
+agent = resp.json()
+print(f"Created agent: {agent['id']}")
+```
+
+Save the returned `id` — you will use it to assign a phone number, trigger calls, and manage the agent.
+
+## How agents handle calls
+
+Once created, an agent can handle calls three ways:
+
+- **Inbound.** Assign the agent to a registered [phone number](/docs/concepts/phone-numbers). All inbound calls to that number route to the agent.
+- **Outbound.** Trigger calls via `POST /calls/trigger` with `agent_id` and a `to_number`.
+- **WebRTC.** Start a browser or mobile session via the [WebRTC calls](/docs/concepts/webrtc-calls) flow — no phone number needed.
+
+Agents can also use [tools](/docs/concepts/tools) to call your own HTTPS endpoints mid-call, and pull grounded answers from a [knowledge base](/docs/concepts/knowledge-base) you upload.
+
+## Core fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| name | string | Yes | Human-readable name. Used in dashboards and logs. |
+| system_prompt | string | Yes | The instruction set the LLM receives before every call. Sets persona, tone, and call flow. |
+| voice_id | string | Yes | Voice to use for TTS. Must match the agent's language. Use `GET /voices` to browse the catalog. |
+| first_message | string | No | Optional opening line the agent speaks as soon as the call connects. If omitted, the agent waits for the caller to speak first. |
+| language | string | Yes | Language the agent speaks and understands. Affects STT, TTS, and LLM response language. |
+| dialect_style | string | No | Optional regional dialect variant. Available values depend on the language. |
+
+## Writing the system prompt
+
+The system prompt is the single most important field on an agent. Include:
+
+- **Role and persona.** Who the agent is, what company it represents, and what it is called.
+- **Tone and style.** How formal, how concise, and what vocabulary to use.
+- **Don'ts.** What the agent should never say or do (competitor mentions, pricing speculation, legal advice).
+- **Tool instructions.** When and how to invoke each tool. For example: "Call `lookup_order` when the user mentions an order number."
+
+See the [Quickstart](/docs/quickstart) for an example prompt that walks through all four elements.
+
+## Behaviour settings
+
+These fields tune the LLM and call-handling behaviour:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| temperature | number | No | LLM sampling temperature (0–2). Lower values make responses more predictable. Defaults to 0.7. |
+| max_tokens | integer | No | Maximum tokens in a single LLM response. Controls verbosity. Defaults to 300. |
+| max_duration_seconds | integer | No | Hard call duration cap in seconds. The agent hangs up after this limit regardless of conversation state. |
+| transfer_phone_number | string | No | Destination number for the `transfer_to_number` built-in tool. Required to enable transfers. |
+
+> **Note:** Temperature affects naturalness vs predictability. For scripted customer-service agents, 0.3–0.5 is a good starting point.
+
+## Lifecycle
+
+- **Update** — `PATCH /agents/{id}` — PATCH any field at any time. Changes take effect on the next call — mid-call sessions are unaffected.
+- **Delete** — `DELETE /agents/{id}` — Deletes the agent and unlinks it from any registered phone numbers. Active calls complete normally.
+
+## Next
+
+Assign a [phone number](/docs/concepts/phone-numbers) to receive inbound calls, or trigger an outbound call via `POST /calls/trigger` directly, or start a [WebRTC session](/docs/concepts/webrtc-calls) in the browser.
