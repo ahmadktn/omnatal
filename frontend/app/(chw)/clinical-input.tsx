@@ -74,7 +74,7 @@ export default function ClinicalInputScreen() {
     } catch (error: any) {
       console.error('Failed to save reading:', error);
       Alert.alert('Save Failed', 'The reading was saved locally and will be synced when you are back online.');
-      setSaved(true); # Still mark as saved locally
+      setSaved(true); // Still mark as saved locally
       setTimeout(() => {
         router.canGoBack() ? router.back() : router.replace('/(chw)/');
       }, 1500);

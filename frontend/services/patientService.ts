@@ -1,30 +1,312 @@
 import api from './api';
+import { patientDb } from '../db/patientDb';
+import { syncQueue } from '../db/syncQueue';
+import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading, TimelineEvent } from '../types';
+import { usePatientStore } from '../store/patientStore';
 
-export interface PatientProfileUpdate {
-  full_name?: string;
-  age?: number;
-  weeks_pregnant?: number;
-  previous_pregnancies?: number;
-  previous_deliveries?: number;
-  had_heavy_bleeding?: boolean;
-  had_high_bp?: boolean;
-  checkin_preference?: string;
-  emergency_contact_name?: string;
-  emergency_contact_phone?: string;
-  emergency_contact_relationship?: string;
-}
+export const patientService = {
+  /**
+   * Load data from local DB into the store
+   */
+  async loadLocalData(patientId: string) {
+    const store = usePatientStore.getState();
+    
+    // 1. Load BP Scans
+    const bpScans = await patientDb.getScans(patientId, 'fingertip_ppg');
+    store.bpHistory = bpScans;
 
-export const getProfile = async (): Promise<any> => {
-  const response = await api.get('/patient/profile');
-  return response.data;
-};
+    // 2. Load Anemia Scans
+    const anemiaScans = await patientDb.getScans(patientId, 'pallor');
+    store.anemiaHistory = anemiaScans;
 
-export const updateProfile = async (
-  data: PatientProfileUpdate
-): Promise<any> => {
-  const response = await api.put(
-    '/patient/profile',
-    data
-  );
-  return response.data;
+    // 3. Load Check-ins
+    const checkins = await patientDb.getCheckIns(patientId);
+    store.checkIns = checkins;
+
+    // 4. Construct Timeline
+    const timeline: TimelineEvent[] = [];
+    
+    bpScans.forEach(s => timeline.push({
+      id: s.localId,
+      type: 'bp_scan',
+      title: 'Blood Pressure Scan',
+      summary: `${s.systolic}/${s.diastolic} mmHg`,
+      riskLevel: s.riskFlag,
+      timestamp: s.timestamp
+    }));
+
+    anemiaScans.forEach(s => timeline.push({
+      id: s.localId,
+      type: 'anemia_scan',
+      title: 'Anemia Scan',
+      summary: `Result: ${s.level.toUpperCase()}`,
+      riskLevel: s.riskFlag,
+      timestamp: s.timestamp
+    }));
+
+    checkins.forEach(c => timeline.push({
+      id: c.localId,
+      type: 'checkin',
+      title: `${c.type.toUpperCase()} Check-in`,
+      summary: c.summary || 'Daily check-in completed',
+      riskLevel: c.riskLevel,
+      timestamp: c.timestamp
+    }));
+
+    // Add clinical readings to timeline too
+    const readings = await patientDb.getClinicalReadings(patientId);
+    readings.forEach(r => timeline.push({
+      id: r.localId,
+      type: 'clinical',
+      title: 'Clinical Reading',
+      summary: `BP: ${r.bpSystolic}/${r.bpDiastolic} · Weight: ${r.weightKg}kg`,
+      riskLevel: 'green',
+      timestamp: r.timestamp
+    }));
+
+    timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    store.setTimelineEvents(timeline);
+    
+    // Trigger store update
+    usePatientStore.setState({ ...store });
+  },
+  /**
+   * Get patient profile
+   */
+  async getProfile(id: string): Promise<Patient | null> {
+    try {
+      const response = await api.get('/patient/profile');
+      const patientData = response.data;
+      
+      // Map backend response to frontend type
+      const patient: Patient = {
+        id: patientData.id,
+        fullName: patientData.full_name,
+        phoneNumber: '', // Backend response might not have phone in profile
+        role: 'patient',
+        age: patientData.age,
+        gestationalWeek: patientData.gestational_week,
+        gravida: patientData.gravida,
+        parity: patientData.parity,
+        priorPph: patientData.prior_pph,
+        priorPreeclampsia: patientData.prior_preeclampsia,
+        priorGestaHtn: patientData.prior_gesta_htn,
+        kinName: patientData.kin_name,
+        kinPhone: patientData.kin_phone,
+        kinRelationship: patientData.kin_relationship,
+        checkInPreference: patientData.checkin_preference
+      };
+      
+      await patientDb.savePatient(patient);
+      return patient;
+    } catch (error) {
+      console.warn('Offline: Fetching profile from local DB');
+      return await patientDb.getPatient(id);
+    }
+  },
+
+  /**
+   * Push all local changes to the server in one batch
+   */
+  async pushSync() {
+    const queue = await syncQueue.getQueue();
+    if (queue.length === 0) return;
+
+    const syncPayload: any = {
+      checkins: [],
+      scans: [],
+      risk_events: [],
+      clinical_readings: []
+    };
+
+    const itemIdsToDequeue: number[] = [];
+
+    for (const item of queue) {
+      const data = JSON.parse(item.data);
+      let processed = false;
+
+      if (item.table_name === 'scans') {
+        const scan = data.scan;
+        syncPayload.scans.push({
+          local_id: scan.localId,
+          client_created_at: scan.timestamp,
+          type: scan.level ? 'pallor' : 'fingertip_ppg',
+          result: scan.level 
+            ? { level: scan.level, confidence: scan.confidence, riskFlag: scan.riskFlag, summary: scan.summary }
+            : { systolic: scan.systolic, diastolic: scan.diastolic, heartRate: scan.heartRate, riskFlag: scan.riskFlag, summary: scan.summary },
+          gestational_week_at_scan: data.gestationalWeek
+        });
+        processed = true;
+      } else if (item.table_name === 'checkins') {
+        const checkIn = data.checkIn;
+        syncPayload.checkins.push({
+          local_id: checkIn.localId,
+          client_created_at: checkIn.timestamp,
+          source: checkIn.type,
+          symptoms: checkIn.symptoms || {},
+          raw_transcript: checkIn.transcript,
+          gestational_week_at_checkin: data.gestationalWeek
+        });
+        processed = true;
+      } else if (item.table_name === 'clinical_readings') {
+        syncPayload.clinical_readings.push({
+          local_id: data.localId,
+          patient_id: data.patientId,
+          bp_systolic: data.bpSystolic,
+          bp_diastolic: data.bpDiastolic,
+          weight_kg: data.weightKg,
+          fundal_height_cm: data.fundalHeightCm,
+          fetal_heart_rate: data.fetalHeartRate,
+          proteinuria: data.proteinuria,
+          notes: data.notes,
+          client_created_at: data.timestamp
+        });
+        processed = true;
+      }
+
+      if (processed) {
+        itemIdsToDequeue.push(item.id);
+      }
+    }
+
+    try {
+      const response = await api.post('/sync', syncPayload);
+      if (response.data.success) {
+        // Clear successfully synced items from queue
+        for (const id of itemIdsToDequeue) {
+          await syncQueue.dequeue(id);
+        }
+      }
+      return response.data;
+    } catch (error) {
+      console.error('Failed to push sync:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Pull updates from the server
+   */
+  async pullSync(lastSyncedAt?: string) {
+    try {
+      const response = await api.get('/sync/pull', {
+        params: { last_synced_at: lastSyncedAt }
+      });
+
+      const { clinical_readings, scans, checkins, latest_risk_level } = response.data;
+
+      // 1. Save clinical readings
+      for (const r of clinical_readings) {
+        await patientDb.saveClinicalReading({
+          id: r.id,
+          localId: r.local_id || r.id,
+          patientId: r.patient_id,
+          chwId: r.chw_id,
+          bpSystolic: r.bp_systolic,
+          bpDiastolic: r.bp_diastolic,
+          weightKg: r.weight_kg,
+          fundalHeightCm: r.fundal_height_cm,
+          fetalHeartRate: r.fetal_heart_rate,
+          proteinuria: r.proteinuria,
+          notes: r.notes,
+          timestamp: r.created_at,
+          synced: true
+        });
+      }
+
+      // 2. Save scans
+      for (const s of scans) {
+        const res = s.result;
+        if (s.type === 'fingertip_ppg') {
+          await patientDb.saveBPScan({
+            localId: s.local_id,
+            patientId: s.patient_id,
+            systolic: res.systolic,
+            diastolic: res.diastolic,
+            heartRate: res.heartRate,
+            riskFlag: res.riskFlag,
+            summary: res.summary,
+            timestamp: s.client_created_at,
+            synced: true
+          });
+        } else {
+          await patientDb.saveAnemiaScan({
+            localId: s.local_id,
+            patientId: s.patient_id,
+            level: res.level,
+            confidence: res.confidence,
+            riskFlag: res.riskFlag,
+            summary: res.summary,
+            timestamp: s.client_created_at,
+            synced: true
+          });
+        }
+      }
+
+      // 3. Save checkins
+      for (const c of checkins) {
+        await patientDb.saveCheckIn({
+          localId: c.local_id,
+          patientId: c.patient_id,
+          type: c.source,
+          summary: '', // Summary might need to be re-generated or saved
+          riskLevel: 'green',
+          transcript: c.raw_transcript,
+          symptoms: c.symptoms,
+          timestamp: c.client_created_at,
+          synced: true
+        });
+        }
+
+        // 4. Update latest risk status
+        if (latest_risk_level) {
+        usePatientStore.getState().setRiskStatus({
+          level: latest_risk_level,
+          summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
+          factors: [],
+          timestamp: new Date().toISOString(),
+          lastUpdated: 'Just now'
+        });
+        }
+
+        return response.data;
+        } catch (error) {
+      console.error('Failed to pull sync:', error);
+      throw error;
+    }
+  },
+
+  /**
+   * Logic for individual saves (still save locally first)
+   */
+  async saveBPScan(patientId: string, scan: Omit<BPScanResult, 'localId' | 'synced'>, gestationalWeek?: number) {
+    const localId = crypto.randomUUID();
+    const fullScan: BPScanResult = { ...scan, localId, synced: false };
+    await patientDb.saveBPScan(fullScan);
+    await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
+    
+    // Try immediate sync
+    try { await this.pushSync(); } catch (e) {}
+    return fullScan;
+  },
+
+  async saveAnemiaScan(patientId: string, scan: Omit<AnemiaScanResult, 'localId' | 'synced'>, gestationalWeek?: number) {
+    const localId = crypto.randomUUID();
+    const fullScan: AnemiaScanResult = { ...scan, localId, synced: false };
+    await patientDb.saveAnemiaScan(fullScan);
+    await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
+    
+    try { await this.pushSync(); } catch (e) {}
+    return fullScan;
+  },
+
+  async submitCheckIn(patientId: string, checkIn: Omit<CheckIn, 'localId' | 'synced'>, gestationalWeek?: number) {
+    const localId = crypto.randomUUID();
+    const fullCheckIn: CheckIn = { ...checkIn, localId, synced: false };
+    await patientDb.saveCheckIn(fullCheckIn);
+    await syncQueue.enqueue('CREATE', 'checkins', localId, { patientId, checkIn: fullCheckIn, gestationalWeek });
+    
+    try { await this.pushSync(); } catch (e) {}
+    return fullCheckIn;
+  }
 };
