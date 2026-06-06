@@ -7,11 +7,13 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=72, description="Password (8-72 characters)")
     role: Literal["patient", "chw"]
     full_name: str
-    # Optional fields for patient profile
+    # Optional fields for profiles
     age: Optional[int] = None
     gestational_week: Optional[int] = 1
     gravida: Optional[int] = 0
     parity: Optional[int] = 0
+    employee_id: Optional[str] = None
+    facility_name: Optional[str] = None
 
 class LoginRequest(BaseModel):
     phone: str
@@ -35,3 +37,16 @@ class UserResponse(BaseModel):
     phone: str
     role: str
     is_verified: bool
+    # Patient profile fields
+    full_name: Optional[str] = None
+    age: Optional[int] = None
+    gestational_week: Optional[int] = None
+    gravida: Optional[int] = None
+    parity: Optional[int] = None
+    # CHW profile fields
+    employee_id: Optional[str] = None
+    facility_name: Optional[str] = None
+    coverage_area: Optional[str] = None
+
+    class Config:
+        from_attributes = True

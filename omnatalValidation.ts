@@ -1,7 +1,7 @@
-// omnatalValidation.ts - FINAL DAY 5 INTEGRATION
+// omnatalValidation.ts - FINAL DAY 5 INTEGRATION (Updated)
 import { ComprehensivePatientProfile } from "./omnatalModels";
 import { calculateRisk } from "./omnatalRiskEngine";
-import { triggerEmergencyAlert } from "./omnatalAlertService"; // Sabon import
+import { triggerEmergencyAlert } from "./omnatalAlertService";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -32,10 +32,19 @@ export async function processAndAssessRisk(profile: ComprehensivePatientProfile)
     pallor_level: 'normal'
   });
 
-  // 3. Emergency Alert Trigger
-  if (riskAssessment.riskLevel === 'red') {
-    await triggerEmergencyAlert(profile.name, riskAssessment.message);
+  // 2.5. SABON UPDATE: Gestational Hypertension Check
+  let finalRisk = riskAssessment;
+  if (profile.vitals.bloodPressure.systolic >= 140 || profile.vitals.bloodPressure.diastolic >= 90) {
+    finalRisk = { 
+      riskLevel: 'red', 
+      message: "Critical alert: High blood pressure (Gestational Hypertension) detected." 
+    };
   }
 
-  return { isValid: true, risk: riskAssessment };
+  // 3. Emergency Alert Trigger
+  if (finalRisk.riskLevel === 'red') {
+    await triggerEmergencyAlert(profile.name, finalRisk.message);
+  }
+
+  return { isValid: true, risk: finalRisk };
 }

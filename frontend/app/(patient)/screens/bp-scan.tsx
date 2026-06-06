@@ -21,6 +21,8 @@ import {
   Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
+import { patientService } from '@/services/patientService';
+import { useAuthStore } from '@/store/authStore';
 
 type ScanState = 'instruction' | 'scanning' | 'result';
 
@@ -28,10 +30,12 @@ const SCAN_DURATION = 20;
 
 export default function BPScanScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const [state, setState] = useState<ScanState>('instruction');
   const [progress, setProgress] = useState(0);
   const [timeLeft, setTimeLeft] = useState(SCAN_DURATION);
   const [heartRate, setHeartRate] = useState(72);
+  const [saving, setLoading] = useState(false);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const bgAnim = useRef(new Animated.Value(0)).current;
 
@@ -79,7 +83,7 @@ export default function BPScanScreen() {
 
     // Progress timer
     let elapsed = 0;
-    const timer = setInterval(() => {
+    const timer = setInterval(async () => {
       elapsed += 1;
       setProgress(elapsed / SCAN_DURATION);
       setTimeLeft(SCAN_DURATION - elapsed);
@@ -87,6 +91,23 @@ export default function BPScanScreen() {
         clearInterval(timer);
         pulse.stop();
         bgPulse.stop();
+        
+        // Save result
+        if (user?.id) {
+          try {
+            await patientService.saveBPScan(user.id, {
+              systolic: 128,
+              diastolic: 82,
+              heartRate: 88,
+              riskFlag: 'yellow',
+              summary: 'Your BP is slightly elevated. Consider resting and re-checking.',
+              timestamp: new Date().toISOString(),
+            }, (user as any).gestationalWeek);
+          } catch (e) {
+            console.error('Failed to save BP scan:', e);
+          }
+        }
+        
         setState('result');
       }
     }, 1000);
@@ -97,7 +118,7 @@ export default function BPScanScreen() {
       clearInterval(timer);
       clearInterval(hrInterval);
     };
-  }, [state]);
+  }, [state, user]);
 
   const bgColor = bgAnim.interpolate({
     inputRange: [0, 1],

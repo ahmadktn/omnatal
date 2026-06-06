@@ -29,11 +29,23 @@ class CHWService:
             )
             level = risk_result.scalar_one_or_none() or "green"
             
+            # Get latest activity timestamp
+            # Combine checkins, scans, readings
+            c_latest = await db.execute(select(Checkin.created_at).where(Checkin.patient_id == p.id).order_by(desc(Checkin.created_at)).limit(1))
+            s_latest = await db.execute(select(Scan.created_at).where(Scan.patient_id == p.id).order_by(desc(Scan.created_at)).limit(1))
+            r_latest = await db.execute(select(ClinicalReading.created_at).where(ClinicalReading.patient_id == p.id).order_by(desc(ClinicalReading.created_at)).limit(1))
+            
+            timestamps = [t.scalar_one_or_none() for t in [c_latest, s_latest, r_latest]]
+            valid_timestamps = [t for t in timestamps if t]
+            last_check_in = max(valid_timestamps) if valid_timestamps else None
+
             patient_list.append(PatientListItem(
                 id=p.id,
                 full_name=p.full_name,
                 gestational_week=p.gestational_week,
-                latest_risk_level=level
+                latest_risk_level=level,
+                last_check_in=last_check_in,
+                profile_photo=p.profile_photo
             ))
         
         return patient_list
@@ -53,31 +65,65 @@ class CHWService:
         )
         level = risk_result.scalar_one_or_none() or "green"
 
-        # Construct timeline (simplified for now)
+        # Construct standardized timeline
         timeline = []
         
-        # Add Clinical Readings to timeline
-        readings_result = await db.execute(select(ClinicalReading).where(ClinicalReading.patient_id == p.id).order_by(desc(ClinicalReading.created_at)))
-        for r in readings_result.scalars().all():
+        # 1. Add Check-ins
+        checkins = await db.execute(select(Checkin).where(Checkin.patient_id == p.id).order_by(desc(Checkin.created_at)))
+        for c in checkins.scalars().all():
             timeline.append({
-                "type": "clinical_reading",
-                "timestamp": r.created_at,
-                "data": {
-                    "bp": f"{r.bp_systolic}/{r.bp_diastolic}" if r.bp_systolic else "N/A",
-                    "notes": r.notes
-                }
+                "id": str(c.id),
+                "type": "checkin",
+                "icon": "🎙" if c.source == "voice" else "💬",
+                "title": f"{c.source.capitalize()} Check-in",
+                "summary": f"Symptoms: {', '.join([k for k,v in c.symptoms.items() if v]) or 'None'}",
+                "level": "green", # Needs actual risk linkage
+                "timestamp": c.created_at
+            })
+
+        # 2. Add Scans
+        scans = await db.execute(select(Scan).where(Scan.patient_id == p.id).order_by(desc(Scan.created_at)))
+        for s in scans.scalars().all():
+            summary = ""
+            if s.type == "fingertip_ppg":
+                summary = f"{s.result.get('systolic')}/{s.result.get('diastolic')} mmHg"
+            else:
+                summary = f"Level: {s.result.get('level')}"
+
+            timeline.append({
+                "id": str(s.id),
+                "type": "bp_scan" if s.type == "fingertip_ppg" else "anemia_scan",
+                "icon": "💓" if s.type == "fingertip_ppg" else "👁",
+                "title": "Blood Pressure" if s.type == "fingertip_ppg" else "Anemia Scan",
+                "summary": summary,
+                "level": s.result.get("riskFlag", "green"),
+                "timestamp": s.created_at
+            })
+
+        # 3. Add Clinical Readings
+        readings = await db.execute(select(ClinicalReading).where(ClinicalReading.patient_id == p.id).order_by(desc(ClinicalReading.created_at)))
+        for r in readings.scalars().all():
+            timeline.append({
+                "id": str(r.id),
+                "type": "clinical",
+                "icon": "🏥",
+                "title": "Clinical Reading",
+                "summary": f"BP: {r.bp_systolic}/{r.bp_diastolic} · Weight: {r.weight_kg}kg",
+                "level": "green",
+                "timestamp": r.created_at
             })
             
-        # Add Risk Events to timeline
-        risk_events_result = await db.execute(select(RiskEvent).where(RiskEvent.patient_id == p.id).order_by(desc(RiskEvent.created_at)))
-        for r in risk_events_result.scalars().all():
+        # 4. Add Risk Changes
+        risk_events = await db.execute(select(RiskEvent).where(RiskEvent.patient_id == p.id).order_by(desc(RiskEvent.created_at)))
+        for r in risk_events.scalars().all():
             timeline.append({
-                "type": "risk_event",
-                "timestamp": r.created_at,
-                "data": {
-                    "level": r.level,
-                    "explanation": r.explanation
-                }
+                "id": str(r.id),
+                "type": "risk_change",
+                "icon": "📊",
+                "title": "Risk Level Updated",
+                "summary": f"Level changed to {r.level.upper()}",
+                "level": r.level,
+                "timestamp": r.created_at
             })
 
         timeline.sort(key=lambda x: x["timestamp"], reverse=True)
@@ -94,6 +140,9 @@ class CHWService:
             prior_gesta_htn=p.prior_gesta_htn,
             kin_name=p.kin_name,
             kin_phone=p.kin_phone,
+            kin_relationship=p.kin_relationship,
+            checkin_preference=p.checkin_preference,
+            profile_photo=p.profile_photo,
             latest_risk_level=level,
             timeline=timeline
         )

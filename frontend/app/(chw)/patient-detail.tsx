@@ -1,6 +1,4 @@
-// app/(chw)/patient-detail.tsx
-
-import React, { useState, memo, useCallback } from 'react';
+import React, { useState, memo, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,8 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
+  ActivityIndicator,
+  Linking,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -22,48 +22,66 @@ import {
   getRiskColors,
 } from '@/constants/theme';
 import { RiskLevel } from '@/types';
+import { chwService } from '@/services/chwService';
 
 const TABS = ['Overview', 'History', 'Scans', 'Clinical'];
 
-const MOCK_PATIENT = {
-  name: 'Amina Yusuf',
-  age: 28,
-  week: 20,
-  level: 'act_now' as RiskLevel,
-  phone: '+2348001111111',
-  lastCheckIn: '3 hours ago',
-  riskSummary: 'Patient reported severe headache, hand and face swelling. BP readings elevated over past 3 days.',
-  events: [
-    { icon: '🎙', title: 'Voice Check-in', sub: 'Severe headache, face swelling', time: '3 hours ago', level: 'act_now' as RiskLevel },
-    { icon: '💓', title: 'BP Scan', sub: '148/96 mmHg · HR 94 bpm', time: 'Today, 7:00 AM', level: 'act_now' as RiskLevel },
-    { icon: '💓', title: 'BP Scan', sub: '140/90 mmHg · HR 88 bpm', time: 'Yesterday', level: 'watch' as RiskLevel },
-  ],
-  bpHistory: [
-    { date: 'Today', value: '148/96', level: 'act_now' as RiskLevel },
-    { date: 'Yesterday', value: '140/90', level: 'watch' as RiskLevel },
-    { date: '2 days ago', value: '128/82', level: 'watch' as RiskLevel },
-    { date: '3 days ago', value: '118/76', level: 'low' as RiskLevel },
-  ],
-  clinicalReadings: [
-    {
-      date: 'Last week',
-      bp: '120/78',
-      weight: '72 kg',
-      fundal: '20 cm',
-      fhr: '142 bpm',
-      notes: 'Normal visit. Advised iron supplementation.',
-    },
-  ],
-};
-
 export default function PatientDetailScreen() {
   const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState('Overview');
-  const riskColors = getRiskColors(MOCK_PATIENT.level);
+  const [patient, setPatient] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!id) return;
+    const fetchDetail = async () => {
+      try {
+        const data = await chwService.getPatientDetail(id);
+        setPatient(data);
+      } catch (e) {
+        console.error('Error fetching patient detail:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchDetail();
+  }, [id]);
+
+  const riskColors = useMemo(() => 
+    getRiskColors(patient?.riskLevel || 'green'),
+    [patient?.riskLevel]
+  );
 
   const handleAddReading = useCallback(() => {
-    router.push('/(chw)/clinical-input' as any);
-  }, [router]);
+    router.push(`/(chw)/clinical-input?patientId=${id}` as any);
+  }, [router, id]);
+
+  const handleCall = useCallback(() => {
+    if (patient?.phoneNumber) {
+      Linking.openURL(`tel:${patient.phoneNumber}`);
+    }
+  }, [patient?.phoneNumber]);
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
+
+  if (!patient) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Text>Patient not found</Text>
+      </View>
+    );
+  }
+
+  const lastCheckInStr = patient.timeline?.[0] 
+    ? new Date(patient.timeline[0].timestamp).toLocaleDateString()
+    : 'No activity';
 
   return (
     <View style={styles.container}>
@@ -81,6 +99,7 @@ export default function PatientDetailScreen() {
         <TouchableOpacity
           style={styles.callBtn}
           activeOpacity={0.7}
+          onPress={handleCall}
         >
           <Text style={styles.callBtnText}>📞</Text>
         </TouchableOpacity>
@@ -90,19 +109,19 @@ export default function PatientDetailScreen() {
       <View style={[styles.patientBanner, { backgroundColor: riskColors.bg }]}>
         <View style={[styles.avatar, { backgroundColor: riskColors.color + '30' }]}>
           <Text style={[styles.avatarText, { color: riskColors.color }]}>
-            {MOCK_PATIENT.name.charAt(0)}
+            {patient.fullName.charAt(0)}
           </Text>
         </View>
         <View style={styles.patientInfo}>
-          <Text style={styles.patientName}>{MOCK_PATIENT.name}</Text>
+          <Text style={styles.patientName}>{patient.fullName}</Text>
           <Text style={styles.patientMeta}>
-            Age {MOCK_PATIENT.age} · Week {MOCK_PATIENT.week}
+            Age {patient.age} · Week {patient.gestationalWeek}
           </Text>
           <Text style={styles.patientMeta}>
-            Last check-in: {MOCK_PATIENT.lastCheckIn}
+            Last activity: {lastCheckInStr}
           </Text>
         </View>
-        <RiskPill level={MOCK_PATIENT.level} />
+        <RiskPill level={patient.riskLevel} />
       </View>
 
       {/* Tabs */}
@@ -134,14 +153,14 @@ export default function PatientDetailScreen() {
           <View style={styles.tabContent}>
             {/* Risk Card */}
             <Card style={[styles.riskCard, { backgroundColor: riskColors.bg }]} variant="flat">
-              <RiskPill level={MOCK_PATIENT.level} size="lg" />
+              <RiskPill level={patient.riskLevel} size="lg" />
               <Text style={[styles.riskSummary, { color: riskColors.text }]}>
-                {MOCK_PATIENT.riskSummary}
+                {patient.riskLevel === 'red' ? 'CRITICAL: Follow up immediately.' : patient.riskLevel === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.'}
               </Text>
-              {MOCK_PATIENT.level === 'act_now' && (
+              {patient.riskLevel === 'red' && (
                 <Button
                   label="📞 Call Patient Now"
-                  onPress={() => {}}
+                  onPress={handleCall}
                   variant="danger"
                   fullWidth
                 />
@@ -150,18 +169,18 @@ export default function PatientDetailScreen() {
 
             {/* Recent Events */}
             <Text style={styles.sectionTitle}>Recent Events</Text>
-            {MOCK_PATIENT.events.map((e, i) => {
-              const ec = getRiskColors(e.level);
+            {patient.timeline.slice(0, 5).map((e: any, i: number) => {
+              const ec = getRiskColors(e.level as RiskLevel);
               return (
                 <Card key={i} style={styles.eventCard} variant="outlined">
                   <View style={styles.eventRow}>
                     <Text style={styles.eventIcon}>{e.icon}</Text>
                     <View style={styles.eventText}>
                       <Text style={styles.eventTitle}>{e.title}</Text>
-                      <Text style={styles.eventSub}>{e.sub}</Text>
-                      <Text style={styles.eventTime}>{e.time}</Text>
+                      <Text style={styles.eventSub}>{e.summary}</Text>
+                      <Text style={styles.eventTime}>{new Date(e.timestamp).toLocaleString()}</Text>
                     </View>
-                    <RiskPill level={e.level} size="sm" />
+                    <RiskPill level={e.level as RiskLevel} size="sm" />
                   </View>
                 </Card>
               );
@@ -173,20 +192,20 @@ export default function PatientDetailScreen() {
         {activeTab === 'History' && (
           <View style={styles.tabContent}>
             <Text style={styles.sectionTitle}>Full Timeline</Text>
-            {MOCK_PATIENT.events.map((e, i) => {
-              const ec = getRiskColors(e.level);
+            {patient.timeline.map((e: any, i: number) => {
+              const ec = getRiskColors(e.level as RiskLevel);
               return (
                 <View key={i} style={styles.timelineRow}>
                   <View style={styles.timelineLine}>
                     <View style={[styles.timelineDot, { backgroundColor: ec.color }]} />
-                    {i < MOCK_PATIENT.events.length - 1 && (
+                    {i < patient.timeline.length - 1 && (
                       <View style={styles.timelineConnector} />
                     )}
                   </View>
                   <Card style={styles.timelineCard} variant="outlined">
                     <Text style={styles.eventTitle}>{e.icon} {e.title}</Text>
-                    <Text style={styles.eventSub}>{e.sub}</Text>
-                    <Text style={styles.eventTime}>{e.time}</Text>
+                    <Text style={styles.eventSub}>{e.summary}</Text>
+                    <Text style={styles.eventTime}>{new Date(e.timestamp).toLocaleString()}</Text>
                   </Card>
                 </View>
               );
@@ -197,20 +216,17 @@ export default function PatientDetailScreen() {
         {/* ── Scans Tab ── */}
         {activeTab === 'Scans' && (
           <View style={styles.tabContent}>
-            <Text style={styles.sectionTitle}>BP History</Text>
-            {MOCK_PATIENT.bpHistory.map((bp, i) => {
-              const bc = getRiskColors(bp.level);
-              return (
-                <Card key={i} style={styles.scanRow} variant="outlined">
-                  <Text style={styles.scanIcon}>💓</Text>
-                  <View style={styles.scanText}>
-                    <Text style={styles.eventTitle}>{bp.value} mmHg</Text>
-                    <Text style={styles.eventTime}>{bp.date}</Text>
-                  </View>
-                  <RiskPill level={bp.level} size="sm" />
-                </Card>
-              );
-            })}
+            <Text style={styles.sectionTitle}>Scan History</Text>
+            {patient.timeline.filter((e: any) => e.type.includes('scan')).map((s: any, i: number) => (
+              <Card key={i} style={styles.scanRow} variant="outlined">
+                <Text style={styles.scanIcon}>{s.icon}</Text>
+                <View style={styles.scanText}>
+                  <Text style={styles.eventTitle}>{s.summary}</Text>
+                  <Text style={styles.eventTime}>{new Date(s.timestamp).toLocaleDateString()}</Text>
+                </View>
+                <RiskPill level={s.level as RiskLevel} size="sm" />
+              </Card>
+            ))}
           </View>
         )}
 
@@ -218,30 +234,17 @@ export default function PatientDetailScreen() {
         {activeTab === 'Clinical' && (
           <View style={styles.tabContent}>
             <Text style={styles.sectionTitle}>Clinical Readings</Text>
-            {MOCK_PATIENT.clinicalReadings.map((r, i) => (
+            {patient.timeline.filter((e: any) => e.type === 'clinical').map((r: any, i: number) => (
               <Card key={i} style={styles.clinicalCard}>
-                <Text style={styles.clinicalDate}>{r.date}</Text>
-                <View style={styles.clinicalGrid}>
-                  <View style={styles.clinicalItem}>
-                    <Text style={styles.clinicalLabel}>BP</Text>
-                    <Text style={styles.clinicalValue}>{r.bp}</Text>
-                  </View>
-                  <View style={styles.clinicalItem}>
-                    <Text style={styles.clinicalLabel}>Weight</Text>
-                    <Text style={styles.clinicalValue}>{r.weight}</Text>
-                  </View>
-                  <View style={styles.clinicalItem}>
-                    <Text style={styles.clinicalLabel}>Fundal</Text>
-                    <Text style={styles.clinicalValue}>{r.fundal}</Text>
-                  </View>
-                  <View style={styles.clinicalItem}>
-                    <Text style={styles.clinicalLabel}>FHR</Text>
-                    <Text style={styles.clinicalValue}>{r.fhr}</Text>
-                  </View>
-                </View>
-                <Text style={styles.clinicalNotes}>📝 {r.notes}</Text>
+                <Text style={styles.clinicalDate}>{new Date(r.timestamp).toLocaleDateString()}</Text>
+                <Text style={styles.clinicalValue}>{r.summary}</Text>
               </Card>
             ))}
+            {patient.timeline.filter((e: any) => e.type === 'clinical').length === 0 && (
+              <Text style={{ textAlign: 'center', color: Colors.textMuted, marginTop: 20 }}>
+                No clinical readings recorded yet.
+              </Text>
+            )}
           </View>
         )}
       </ScrollView>

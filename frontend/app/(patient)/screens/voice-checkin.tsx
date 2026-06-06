@@ -22,6 +22,8 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { VoiceModel } from '@/services/voiceService';
+import { patientService } from '@/services/patientService';
+import { useAuthStore } from '@/store/authStore';
 
 const MOCK_TRANSCRIPT = [
   { speaker: 'amara', text: "Hi Amina! I'm Amara. How are you feeling today?" },
@@ -33,11 +35,13 @@ const MOCK_TRANSCRIPT = [
 
 export default function VoiceCheckInScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const [isActive, setIsActive] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
   const [visibleMessages, setVisibleMessages] = useState(1);
   const [selectedModel, setSelectedModel] = useState<VoiceModel>('aethex');
   const [showModelPicker, setShowModelPicker] = useState(false);
+  const [saving, setSaving] = useState(false);
   
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
@@ -55,8 +59,7 @@ export default function VoiceCheckInScreen() {
       setVisibleMessages(v => {
         if (v >= MOCK_TRANSCRIPT.length) {
           clearInterval(interval);
-          setIsComplete(true);
-          setIsActive(false);
+          finalizeCheckIn();
           return v;
         }
         return v + 1;
@@ -68,6 +71,25 @@ export default function VoiceCheckInScreen() {
       clearInterval(interval);
     };
   }, [isActive, pulseAnim]);
+
+  const finalizeCheckIn = useCallback(async () => {
+    if (user?.id) {
+      try {
+        await patientService.submitCheckIn(user.id, {
+          type: 'voice',
+          summary: 'Reported fatigue and swelling in feet and hands.',
+          riskLevel: 'yellow',
+          transcript: MOCK_TRANSCRIPT.map(m => `${m.speaker}: ${m.text}`).join('\n'),
+          symptoms: { fatigue: true, swelling: true, headache: false },
+          timestamp: new Date().toISOString(),
+        }, (user as any).gestationalWeek);
+      } catch (e) {
+        console.error('Failed to save check-in:', e);
+      }
+    }
+    setIsComplete(true);
+    setIsActive(false);
+  }, [user]);
 
   const handleStart = useCallback(() => setIsActive(true), []);
 

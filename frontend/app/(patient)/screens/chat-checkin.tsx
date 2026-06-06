@@ -20,6 +20,8 @@ import {
   Radius,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
+import { patientService } from '@/services/patientService';
+import { useAuthStore } from '@/store/authStore';
 
 const QUICK_REPLIES = [
   "I'm feeling well",
@@ -47,10 +49,12 @@ const AUTO_REPLIES: Record<string, string> = {
 
 export default function ChatCheckInScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const scrollRef = useRef<ScrollView>(null);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
   const [messageCount, setMessageCount] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   const sendMessage = useCallback((text: string) => {
     if (!text.trim()) return;
@@ -64,19 +68,35 @@ export default function ChatCheckInScreen() {
 
     setMessages(prev => [...prev, userMsg]);
     setInput('');
-    setMessageCount(c => c + 1);
+    const newCount = messageCount + 1;
+    setMessageCount(newCount);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const reply = AUTO_REPLIES[text.trim()] ?? AUTO_REPLIES.default;
-      const count = messageCount + 1;
 
-      if (count >= 3) {
+      if (newCount >= 3) {
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),
           speaker: 'amara',
           text: "Thank you for checking in today. I've updated your risk profile. Tap below to see your results.",
           time: 'Just now',
         }]);
+
+        // Save result
+        if (user?.id) {
+          try {
+            await patientService.submitCheckIn(user.id, {
+              type: 'chat',
+              summary: 'Completed daily check-in via chat.',
+              riskLevel: 'green',
+              transcript: messages.map(m => `${m.speaker}: ${m.text}`).join('\n') + `\nuser: ${text.trim()}`,
+              symptoms: { headache: text.includes('headache'), swelling: text.includes('swollen') },
+              timestamp: new Date().toISOString(),
+            }, (user as any).gestationalWeek);
+          } catch (e) {
+            console.error('Failed to save check-in:', e);
+          }
+        }
       } else {
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),
@@ -94,7 +114,7 @@ export default function ChatCheckInScreen() {
     setTimeout(() => {
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 100);
-  }, [messageCount]);
+  }, [messageCount, user, messages]);
 
   const isComplete = messageCount >= 3;
 

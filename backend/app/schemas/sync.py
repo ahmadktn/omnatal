@@ -26,10 +26,23 @@ class RiskEventSyncItem(BaseModel):
     action_card: Dict[str, Any]
     trigger_sources: Optional[List[str]] = None
 
+class ClinicalReadingPushItem(BaseModel):
+    local_id: UUID
+    patient_id: UUID
+    bp_systolic: Optional[int]
+    bp_diastolic: Optional[int]
+    weight_kg: Optional[float]
+    fundal_height_cm: Optional[float]
+    fetal_heart_rate: Optional[int]
+    proteinuria: Optional[str]
+    notes: Optional[str]
+    client_created_at: datetime
+
 class SyncPushRequest(BaseModel):
     checkins: List[CheckinSyncItem] = []
     scans: List[ScanSyncItem] = []
     risk_events: List[RiskEventSyncItem] = []
+    clinical_readings: List[ClinicalReadingPushItem] = []
 
 class SyncResponse(BaseModel):
     success: bool
@@ -38,6 +51,7 @@ class SyncResponse(BaseModel):
 
 class ClinicalReadingSyncItem(BaseModel):
     id: UUID
+    patient_id: UUID
     chw_id: UUID
     bp_systolic: Optional[int]
     bp_diastolic: Optional[int]
@@ -49,5 +63,8 @@ class ClinicalReadingSyncItem(BaseModel):
     created_at: datetime
 
 class SyncPullResponse(BaseModel):
-    clinical_readings: List[ClinicalReadingSyncItem]
+    clinical_readings: List[ClinicalReadingSyncItem] = []
+    scans: List[ScanSyncItem] = []
+    checkins: List[CheckinSyncItem] = []
+    latest_risk_level: str = "green"
     server_time: datetime

@@ -45,6 +45,7 @@ class CHWProfile(Base):
     user_id         = Column(UUID(as_uuid=True), ForeignKey("users.id"), unique=True)
     full_name       = Column(EncryptedString, nullable=False)
     employee_id     = Column(String, unique=True, nullable=True)
+    facility_name   = Column(String, nullable=True)
     coverage_area   = Column(String, nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=text("NOW()"))
     updated_at      = Column(DateTime(timezone=True), server_default=text("NOW()"), onupdate=text("NOW()"))
