@@ -9,7 +9,8 @@ import {
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Colors, FontFamily, FontSize, Spacing } from '@/constants/theme';
+import { Colors, FontFamily, FontSize, Spacing, Radius, Shadow } from '@/constants/theme';
+import { ChevronLeft } from 'lucide-react-native';
 
 interface ScreenHeaderProps {
   title: string;
@@ -39,7 +40,7 @@ export const ScreenHeader = memo(({
             activeOpacity={0.7}
             style={styles.backButton}
           >
-            <Text style={styles.backArrow}>←</Text>
+            <ChevronLeft size={24} color={Colors.primary} strokeWidth={2.5} />
           </TouchableOpacity>
         )}
       </View>
@@ -65,10 +66,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.base : Spacing.xl,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(243, 244, 246, 0.8)',
     minHeight: 60,
+    ...Shadow.sm,
+    ...Platform.select({
+      web: {
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+      },
+    }),
   },
   left: {
     width: 44,
@@ -83,16 +91,20 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   backButton: {
-    padding: Spacing.xs,
-  },
-  backArrow: {
-    fontSize: 22,
-    color: Colors.primary,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   title: {
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.md,
     color: Colors.textPrimary,
+    letterSpacing: 0.2,
   },
   subtitle: {
     fontFamily: FontFamily.regular,

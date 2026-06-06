@@ -30,6 +30,7 @@ import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
 import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
 import { evaluateRisk } from '@/services/riskService';
+import { ChevronLeft, Eye, Sun, Camera, Circle, AlertTriangle, Wifi, X } from 'lucide-react-native';
 
 type ScanState = 'instruction' | 'camera' | 'result';
 
@@ -153,7 +154,7 @@ export default function AnemiaScanScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.home as any)}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <ChevronLeft size={24} color={Colors.primary} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Anemia Scan</Text>
         <View style={{ width: 40 }} />
@@ -167,7 +168,8 @@ export default function AnemiaScanScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.offlineBadge}>
-            <Text style={styles.offlineBadgeText}>✓ Works without internet</Text>
+            <Wifi size={12} color={Colors.success} style={{ marginRight: 4 }} />
+            <Text style={styles.offlineBadgeText}>Works without internet</Text>
           </View>
 
           <Text style={styles.instructionTitle}>Anemia Detection</Text>
@@ -179,16 +181,18 @@ export default function AnemiaScanScreen() {
           <Text style={styles.stepsTitle}>How to do it</Text>
           <View style={styles.steps}>
             {[
-              { num: '1', emoji: '💡', text: 'Find a bright, well-lit area (near a window is best)' },
-              { num: '2', emoji: '👁', text: 'Gently pull down your lower eyelid with a clean finger' },
-              { num: '3', emoji: '📸', text: 'Point your rear camera at the inside of your eyelid' },
-              { num: '4', emoji: '🔴', text: 'The red/pink inner eyelid should be clearly visible' },
+              { num: '1', icon: Sun, text: 'Find a bright, well-lit area (near a window is best)' },
+              { num: '2', icon: Eye, text: 'Gently pull down your lower eyelid with a clean finger' },
+              { num: '3', icon: Camera, text: 'Point your rear camera at the inside of your eyelid' },
+              { num: '4', icon: Circle, text: 'The red/pink inner eyelid should be clearly visible' },
             ].map((s) => (
               <View key={s.num} style={styles.step}>
                 <View style={styles.stepNum}>
                   <Text style={styles.stepNumText}>{s.num}</Text>
                 </View>
-                <Text style={styles.stepEmoji}>{s.emoji}</Text>
+                <View style={styles.stepIconWrap}>
+                  <s.icon size={18} color={Colors.primary} />
+                </View>
                 <Text style={styles.stepText}>{s.text}</Text>
               </View>
             ))}
@@ -196,7 +200,9 @@ export default function AnemiaScanScreen() {
 
           {/* Illustration */}
           <View style={styles.eyeIllustration}>
-            <Text style={styles.eyeEmoji}>👁</Text>
+            <View style={styles.eyeIconBg}>
+              <Eye size={48} color={Colors.primary} />
+            </View>
             <Text style={styles.eyeCaption}>Pull down lower eyelid like this</Text>
           </View>
           
@@ -207,8 +213,9 @@ export default function AnemiaScanScreen() {
           )}
 
           <View style={styles.noticeBanner}>
+            <AlertTriangle size={16} color={Colors.warning} style={{ marginRight: 6 }} />
             <Text style={styles.noticeText}>
-              ⚠️ This tool provides an estimate only. Always confirm with a blood test at your clinic.
+              This tool provides an estimate only. Always confirm with a blood test at your clinic.
             </Text>
           </View>
           
@@ -237,7 +244,9 @@ export default function AnemiaScanScreen() {
         <View style={styles.cameraContainer}>
           {Platform.OS === 'web' ? (
             <View style={styles.cameraPreview}>
-              <Text style={styles.cameraPlaceholder}>📸</Text>
+              <View style={styles.cameraPlaceholderIcon}>
+                <Camera size={48} color='rgba(255,255,255,0.5)' />
+              </View>
               <Text style={{
                 color: 'rgba(255,255,255,0.6)',
                 fontFamily: FontFamily.regular,
@@ -264,7 +273,7 @@ export default function AnemiaScanScreen() {
               style={styles.cancelCameraBtn}
               activeOpacity={0.7}
             >
-              <Text style={styles.cancelCameraText}>✕</Text>
+              <X size={22} color={Colors.textSecondary} strokeWidth={2.5} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -410,12 +419,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(243, 244, 246, 0.8)',
+    ...Shadow.sm,
   },
-  backBtn: { width: 40, height: 40, justifyContent: 'center' },
-  backText: { fontSize: 24, color: Colors.primary },
+  backBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
@@ -433,6 +451,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   offlineBadgeText: {
     fontFamily: FontFamily.semiBold,
@@ -470,7 +490,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepNumText: { fontFamily: FontFamily.bold, fontSize: FontSize.sm, color: Colors.surface },
-  stepEmoji: { fontSize: 20 },
+  stepIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   stepText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textPrimary, flex: 1, lineHeight: 20 },
   eyeIllustration: {
     backgroundColor: Colors.surface,
@@ -482,14 +509,23 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderStyle: 'dashed',
   },
-  eyeEmoji: { fontSize: 72 },
+  eyeIconBg: {
+    width: 96,
+    height: 96,
+    borderRadius: Radius.xl,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   eyeCaption: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
   noticeBanner: {
     backgroundColor: Colors.riskWatch,
     borderRadius: Radius.card,
     padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
   },
-  noticeText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, lineHeight: 20 },
+  noticeText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, lineHeight: 20, flex: 1 },
 
   // Camera
   cameraContainer: { flex: 1, backgroundColor: '#000' },
@@ -501,6 +537,13 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   cameraPlaceholder: { fontSize: 64, opacity: 0.3 },
+  cameraPlaceholderIcon: {
+    width: 80,
+    height: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.4,
+  },
   cameraPlaceholderText: {
     fontFamily: FontFamily.regular,
     fontSize: FontSize.base,

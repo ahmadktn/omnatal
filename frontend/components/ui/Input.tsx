@@ -52,13 +52,13 @@ export const Input = memo(({
     const borderColor = interpolateColor(
       focusAnim.value,
       [0, 1],
-      [error ? Colors.danger : Colors.border, Colors.primary]
+      [error ? Colors.danger : Colors.borderDark, Colors.primary]
     );
 
     return {
       borderColor,
       borderWidth: 1.5,
-      backgroundColor: Colors.surface,
+      backgroundColor: focusAnim.value > 0 ? Colors.surface : Colors.surfaceAlt,
     };
   });
 

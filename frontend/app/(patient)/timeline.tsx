@@ -26,6 +26,8 @@ import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import { BottomTabBar } from '@/components/ui/BottomTabBar';
 import { getRiskHistory } from '@/services/riskService';
+import { BarChart2, TrendingUp, Mic, Sparkles } from 'lucide-react-native';
+import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 
 const { width } = Dimensions.get('window');
 
@@ -126,7 +128,6 @@ export default function TimelineScreen() {
         const mapped = data.map((item: any, i: number) => ({
           id: item.id ?? i.toString(),
           type: 'risk_change',
-          icon: '📊',
           title: 'Risk Evaluation',
           summary: item.explanation ?? 'Risk level updated',
           level: mapLevel(item.level ?? 'green'),
@@ -163,49 +164,48 @@ export default function TimelineScreen() {
   }, []);
 
   if (loading) return (
-    <View style={{ flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      backgroundColor: Colors.background }}>
-      <ActivityIndicator 
-        color={Colors.primary} size="large" />
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
+      <View style={styles.header}><Text style={styles.headerTitle}>My Timeline</Text></View>
+      <View style={{ padding: Spacing.base, gap: Spacing.base }}>
+        <SkeletonCard />
+        <SkeletonCard style={{ opacity: 0.6 }} />
+      </View>
+      <BottomTabBar active="timeline" />
     </View>
   );
 
   if (!loading && events.length === 0) return (
-    <View style={{ flex: 1, 
-      backgroundColor: Colors.background }}>
+    <View style={{ flex: 1, backgroundColor: Colors.background }}>
       
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>
-          My Timeline
-        </Text>
+        <Text style={styles.headerTitle}>My Timeline</Text>
       </View>
   
-      <View style={{ 
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 32,
-        gap: 16 }}>
-        <Text style={{ fontSize: 64 }}>📈</Text>
-        <Text style={{
-          fontFamily: FontFamily.bold,
-          fontSize: FontSize.xl,
-          color: Colors.textPrimary,
-          textAlign: 'center' }}>
-          No history yet
+      <View style={styles.emptyState}>
+        {/* Illustrated icon cluster */}
+        <View style={styles.emptyIconCluster}>
+          <View style={styles.emptyIconOuter}>
+            <View style={styles.emptyIconInner}>
+              <TrendingUp size={40} color={Colors.primary} strokeWidth={1.5} />
+            </View>
+          </View>
+          <View style={styles.emptyIconBadge}>
+            <Sparkles size={16} color={Colors.surface} strokeWidth={2} />
+          </View>
+        </View>
+
+        <Text style={styles.emptyTitle}>Your story starts here</Text>
+        <Text style={styles.emptyBody}>
+          Your risk evaluations and check-ins will appear here after your first conversation with Amara.
         </Text>
-        <Text style={{
-          fontFamily: FontFamily.regular,
-          fontSize: FontSize.base,
-          color: Colors.textMuted,
-          textAlign: 'center',
-          lineHeight: 24 }}>
-          Your risk evaluations and check-ins
-          will appear here after your first
-          check-in with Amara
-        </Text>
+
+        {/* CTA hint */}
+        <View style={styles.emptyCTA}>
+          <View style={styles.emptyCTAIcon}>
+            <Mic size={18} color={Colors.primary} />
+          </View>
+          <Text style={styles.emptyCTAText}>Tap Check-in below to get started</Text>
+        </View>
       </View>
   
       <BottomTabBar active="timeline" />
@@ -248,7 +248,9 @@ export default function TimelineScreen() {
                     style={styles.eventCard}
                   >
                     <View style={styles.eventHeader}>
-                      <Text style={styles.eventIcon}>{event.icon}</Text>
+                      <View style={styles.eventIconWrap}>
+                        <BarChart2 size={18} color={Colors.primary} strokeWidth={1.8} />
+                      </View>
                       <View style={styles.eventText}>
                         <Text style={styles.eventTitle}>{event.title}</Text>
                         <Text style={styles.eventTime}>{event.time}</Text>
@@ -275,9 +277,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(243, 244, 246, 0.8)',
   },
   headerTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.xl, color: Colors.textPrimary },
   scroll: { flex: 1 },
@@ -308,7 +310,14 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   eventHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  eventIcon: { fontSize: 22 },
+  eventIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   eventText: { flex: 1 },
   eventTitle: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textPrimary },
   eventTime: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
@@ -319,5 +328,86 @@ const styles = StyleSheet.create({
     color: Colors.textMuted,
     textAlign: 'center',
     marginTop: Spacing.xl,
+  },
+  // Empty state
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.lg,
+  },
+  emptyIconCluster: {
+    position: 'relative',
+    width: 120,
+    height: 120,
+    marginBottom: Spacing.sm,
+  },
+  emptyIconOuter: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyIconInner: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.border,
+  },
+  emptyIconBadge: {
+    position: 'absolute',
+    bottom: 4,
+    right: 4,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.surface,
+  },
+  emptyTitle: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.xl,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.base,
+    color: Colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  emptyCTA: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.pill,
+    marginTop: Spacing.md,
+  },
+  emptyCTAIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.primary + '20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyCTAText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.sm,
+    color: Colors.primary,
   },
 });

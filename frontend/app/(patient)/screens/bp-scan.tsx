@@ -35,6 +35,7 @@ import {
 } from '@/services/ai/omnatalPpgProcessor';
 import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
 import { evaluateRisk } from '@/services/riskService';
+import { ChevronLeft, Heart, Smartphone, Fingerprint, AlertTriangle, CheckCircle, AlertCircle } from 'lucide-react-native';
 
 type ScanState = 'instruction' | 'scanning' | 'result';
 
@@ -253,7 +254,7 @@ export default function BPScanScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.home as any)}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <ChevronLeft size={24} color={Colors.primary} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>BP Scan</Text>
         <View style={{ width: 40 }} />
@@ -262,8 +263,12 @@ export default function BPScanScreen() {
       {state === 'instruction' && (
         <View style={styles.instructionContainer}>
           <View style={styles.illustrationBox}>
-            <Text style={styles.illustrationEmoji}>☝️</Text>
-            <Text style={styles.illustrationEmoji2}>📱</Text>
+            <View style={styles.illustrationIconBg}>
+              <Fingerprint size={52} color={Colors.primary} />
+            </View>
+            <View style={styles.illustrationIconSmall}>
+              <Smartphone size={28} color={Colors.secondary} />
+            </View>
           </View>
           <Text style={styles.instructionTitle}>Blood Pressure Scan</Text>
           <Text style={styles.instructionSub}>This 20-second scan uses your phone's front camera to estimate your blood pressure. No equipment needed.</Text>
@@ -280,7 +285,8 @@ export default function BPScanScreen() {
             ))}
           </View>
           <View style={styles.noticeBanner}>
-            <Text style={styles.noticeText}>⚠️ This is a screening tool, not a medical device. Consult your health worker for clinical decisions.</Text>
+            <AlertTriangle size={16} color={Colors.warning} style={{ marginRight: 6 }} />
+            <Text style={styles.noticeText}>This is a screening tool, not a medical device. Consult your health worker for clinical decisions.</Text>
           </View>
 
           {Platform.OS !== 'web' && (
@@ -312,7 +318,7 @@ export default function BPScanScreen() {
             <View style={styles.progressRingOuter}>
               <View style={styles.progressRingInner}>
                 <Animated.View style={[styles.heartIcon, { transform: [{ scale: pulseAnim }] }]}>
-                  <Text style={styles.heartEmoji}>❤️</Text>
+                  <Heart size={32} color={Colors.danger} fill={Colors.danger} />
                 </Animated.View>
                 <Text style={styles.hrValue}>{heartRate}</Text>
                 <Text style={styles.hrUnit}>BPM</Text>
@@ -356,9 +362,17 @@ export default function BPScanScreen() {
               <Text style={styles.resultSummary}>{riskResult?.explanation ?? 'Scan complete. Results are being processed.'}</Text>
             </View>
             <View style={styles.trendNote}>
-              <Text style={styles.trendNoteText}>
-                {ppgResult === 'Elevated Signal' ? '⚠️ Elevated cardiovascular signal detected' : '✅ Cardiovascular signals appear stable'}
-              </Text>
+              {ppgResult === 'Elevated Signal' ? (
+                <>
+                  <AlertCircle size={16} color={Colors.warning} style={{ marginRight: 6 }} />
+                  <Text style={styles.trendNoteText}>Elevated cardiovascular signal detected</Text>
+                </>
+              ) : (
+                <>
+                  <CheckCircle size={16} color={Colors.success} style={{ marginRight: 6 }} />
+                  <Text style={styles.trendNoteText}>Cardiovascular signals appear stable</Text>
+                </>
+              )}
             </View>
           </View>
           <View style={styles.resultActions}>
@@ -380,12 +394,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(243, 244, 246, 0.8)',
+    ...Shadow.sm,
   },
-  backBtn: { width: 40, height: 40, justifyContent: 'center' },
-  backText: { fontSize: 24, color: Colors.primary },
+  backBtn: { 
+    width: 36, 
+    height: 36, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
@@ -395,8 +418,25 @@ const styles = StyleSheet.create({
   },
   instructionContainer: { flex: 1, padding: Spacing.xl, gap: Spacing.lg },
   illustrationBox: { alignItems: 'center', justifyContent: 'center', height: 120, position: 'relative' },
-  illustrationEmoji: { fontSize: 64 },
-  illustrationEmoji2: { fontSize: 40, position: 'absolute', right: '30%', bottom: 0 },
+  illustrationIconBg: {
+    width: 100,
+    height: 100,
+    borderRadius: Radius.xl,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  illustrationIconSmall: {
+    position: 'absolute',
+    right: '28%',
+    bottom: 0,
+    width: 44,
+    height: 44,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.secondaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   instructionTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.xxl, color: Colors.textPrimary },
   instructionSub: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted, lineHeight: 24 },
   steps: { gap: Spacing.md },
@@ -404,15 +444,14 @@ const styles = StyleSheet.create({
   stepNum: { width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   stepNumText: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.surface },
   stepText: { fontFamily: FontFamily.medium, fontSize: FontSize.base, color: Colors.textPrimary, flex: 1 },
-  noticeBanner: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md },
-  noticeText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, lineHeight: 20 },
+  noticeBanner: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md, flexDirection: 'row', alignItems: 'flex-start' },
+  noticeText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, lineHeight: 20, flex: 1 },
   startBtn: { marginTop: 'auto' as any },
   scanningContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.xl },
   progressRing: { alignItems: 'center', gap: Spacing.lg },
   progressRingOuter: { width: 160, height: 160, borderRadius: 80, borderWidth: 4, borderColor: Colors.primary + '30', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, ...Shadow.lg },
   progressRingInner: { alignItems: 'center', gap: 4 },
   heartIcon: { marginBottom: 4 },
-  heartEmoji: { fontSize: 32 },
   hrValue: { fontFamily: FontFamily.bold, fontSize: FontSize.xxl, color: Colors.danger },
   hrUnit: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
   progressBarContainer: { alignItems: 'center', gap: Spacing.sm, width: 200 },
@@ -435,7 +474,7 @@ const styles = StyleSheet.create({
   resultDivider: { width: 1, backgroundColor: Colors.border },
   resultRisk: { gap: Spacing.md },
   resultSummary: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted, lineHeight: 22 },
-  trendNote: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md },
-  trendNoteText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning },
+  trendNote: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md, flexDirection: 'row', alignItems: 'center' },
+  trendNoteText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, flex: 1 },
   resultActions: { marginTop: Spacing.sm },
 });

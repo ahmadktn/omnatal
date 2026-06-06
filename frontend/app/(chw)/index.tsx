@@ -1,6 +1,6 @@
 // app/(chw)/index.tsx
 
-import React, { useState, memo, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, memo, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  ActivityIndicator,
+  Animated,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -27,61 +27,106 @@ import { useAuthStore } from '@/store/authStore';
 import { useCHWStore } from '@/store/chwStore';
 import { chwService } from '@/services/chwService';
 import { PatientSummary } from '@/types';
+import {
+  Hand,
+  AlertCircle,
+  LogOut,
+  Search,
+  ChevronRight,
+  Users,
+  UserX,
+} from 'lucide-react-native';
+import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 
 const FILTER_TABS = ['All', 'Red', 'Yellow', 'Green'];
 
+const FILTER_COLORS: Record<string, string> = {
+  All: Colors.secondary,
+  Red: Colors.danger,
+  Yellow: Colors.warning,
+  Green: Colors.success,
+};
+
+// ── Patient Card ──────────────────────────────────────────────
 const PatientCard = memo(({
   patient,
   onPress,
+  index,
 }: {
   patient: PatientSummary;
   onPress: () => void;
+  index: number;
 }) => {
   const colors = getRiskColors(patient.riskStatus);
   const isRed = patient.riskStatus === 'red';
 
+  const slideAnim = useRef(new Animated.Value(24)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: 400,
+        delay: index * 60,
+        useNativeDriver: true,
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        friction: 7,
+        tension: 70,
+        delay: index * 60,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
   const lastActiveStr = useMemo(() => {
-    if (!patient.lastCheckIn) return 'Never';
+    if (!patient.lastCheckIn) return 'Never checked in';
     const date = new Date(patient.lastCheckIn);
-    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+      + ' · ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }, [patient.lastCheckIn]);
 
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.85}
-      style={[
-        styles.patientCard,
-        isRed && styles.patientCardRed,
-      ]}
-    >
-      {/* Avatar */}
-      <View style={[styles.patientAvatar, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.patientAvatarText, { color: colors.text }]}>
-          {patient.fullName.charAt(0)}
-        </Text>
-      </View>
+    <Animated.View style={{ opacity: opacityAnim, transform: [{ translateY: slideAnim }] }}>
+      <TouchableOpacity
+        onPress={onPress}
+        activeOpacity={0.82}
+        style={[styles.patientCard, isRed && styles.patientCardRed]}
+      >
+        {/* Red left accent bar */}
+        {isRed && <View style={styles.redAccentBar} />}
 
-      {/* Info */}
-      <View style={styles.patientInfo}>
-        <Text style={styles.patientName}>{patient.fullName}</Text>
-        <Text style={styles.patientMeta}>
-          Week {patient.gestationalWeek} · Last activity {lastActiveStr}
-        </Text>
-        <RiskPill level={patient.riskStatus} size="sm" />
-      </View>
+        {/* Avatar */}
+        <View style={[styles.patientAvatar, { backgroundColor: colors.bg }]}>
+          <Text style={[styles.patientAvatarText, { color: colors.text }]}>
+            {patient.fullName.charAt(0)}
+          </Text>
+        </View>
 
-      {/* Right */}
-      <Text style={styles.patientArrow}>›</Text>
-    </TouchableOpacity>
+        {/* Info */}
+        <View style={styles.patientInfo}>
+          <Text style={styles.patientName}>{patient.fullName}</Text>
+          <Text style={styles.patientMeta}>
+            Week {patient.gestationalWeek}  ·  {lastActiveStr}
+          </Text>
+          <RiskPill level={patient.riskStatus} size="sm" />
+        </View>
+
+        {/* Arrow */}
+        <ChevronRight size={20} color={Colors.textMuted} strokeWidth={2} />
+      </TouchableOpacity>
+    </Animated.View>
   );
 });
 
+// ── Screen ────────────────────────────────────────────────────
 export default function CHWHomeScreen() {
   const router = useRouter();
   const { user, logout } = useAuthStore();
   const { patients, setPatients } = useCHWStore();
-  
+
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
   const [loading, setLoading] = useState(true);
@@ -107,22 +152,18 @@ export default function CHWHomeScreen() {
 
   const filtered = useMemo(() => {
     let list = patients;
-
     if (search.trim()) {
       list = list.filter(p =>
         p.fullName.toLowerCase().includes(search.toLowerCase())
       );
     }
-
     if (activeFilter === 'Red') list = list.filter(p => p.riskStatus === 'red');
     else if (activeFilter === 'Yellow') list = list.filter(p => p.riskStatus === 'yellow');
     else if (activeFilter === 'Green') list = list.filter(p => p.riskStatus === 'green');
 
-    // Sort red alerts to top
     return [...list].sort((a, b) => {
-      if (a.riskStatus === 'red' && b.riskStatus !== 'red') return -1;
-      if (b.riskStatus === 'red' && a.riskStatus !== 'red') return 1;
-      return 0;
+      const order: Record<string, number> = { red: 0, yellow: 1, green: 2 };
+      return (order[a.riskStatus] ?? 3) - (order[b.riskStatus] ?? 3);
     });
   }, [patients, search, activeFilter]);
 
@@ -142,17 +183,21 @@ export default function CHWHomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
+      {/* ── Header ── */}
       <View style={styles.header}>
         <View>
           <Text style={styles.greeting}>Good morning,</Text>
-          <Text style={styles.name}>{firstName} 👋</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.name}>{firstName}</Text>
+            <Hand size={20} color="rgba(255,255,255,0.8)" style={{ marginLeft: 6, marginTop: 2 }} />
+          </View>
         </View>
         <View style={styles.headerRight}>
           {redCount > 0 && (
             <View style={styles.alertBadge}>
+              <AlertCircle size={14} color={Colors.surface} strokeWidth={2.5} style={{ marginRight: 4 }} />
               <Text style={styles.alertBadgeText}>
-                🚨 {redCount} Alert{redCount > 1 ? 's' : ''}
+                {redCount} Alert{redCount > 1 ? 's' : ''}
               </Text>
             </View>
           )}
@@ -161,41 +206,30 @@ export default function CHWHomeScreen() {
             style={styles.logoutBtn}
             activeOpacity={0.7}
           >
-            <Text style={styles.logoutText}>↩</Text>
+            <LogOut size={18} color={Colors.surface} strokeWidth={2} />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Stats Row */}
+      {/* ── Stats Row ── */}
       <View style={styles.statsRow}>
-        <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{patients.length}</Text>
-          <Text style={styles.statLabel}>Total</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskActNow }]}>
-          <Text style={[styles.statNumber, { color: Colors.danger }]}>
-            {patients.filter(p => p.riskStatus === 'red').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.danger }]}>Critical</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskWatch }]}>
-          <Text style={[styles.statNumber, { color: Colors.warning }]}>
-            {patients.filter(p => p.riskStatus === 'yellow').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.warning }]}>Watch</Text>
-        </View>
-        <View style={[styles.statCard, { backgroundColor: Colors.riskLow }]}>
-          <Text style={[styles.statNumber, { color: Colors.success }]}>
-            {patients.filter(p => p.riskStatus === 'green').length}
-          </Text>
-          <Text style={[styles.statLabel, { color: Colors.success }]}>Safe</Text>
-        </View>
+        {[
+          { label: 'Total', value: patients.length, color: Colors.surface, textColor: 'rgba(255,255,255,0.7)', numColor: Colors.surface, bg: 'rgba(255,255,255,0.12)' },
+          { label: 'Critical', value: patients.filter(p => p.riskStatus === 'red').length, color: Colors.danger, textColor: Colors.danger, numColor: Colors.danger, bg: Colors.riskActNow },
+          { label: 'Watch', value: patients.filter(p => p.riskStatus === 'yellow').length, color: Colors.warning, textColor: Colors.warning, numColor: Colors.warning, bg: Colors.riskWatch },
+          { label: 'Safe', value: patients.filter(p => p.riskStatus === 'green').length, color: Colors.success, textColor: Colors.success, numColor: Colors.success, bg: Colors.riskLow },
+        ].map((stat) => (
+          <View key={stat.label} style={[styles.statCard, { backgroundColor: stat.bg }]}>
+            <Text style={[styles.statNumber, { color: stat.numColor }]}>{stat.value}</Text>
+            <Text style={[styles.statLabel, { color: stat.textColor }]}>{stat.label}</Text>
+          </View>
+        ))}
       </View>
 
-      {/* Search */}
+      {/* ── Search ── */}
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Search size={18} color={Colors.textMuted} strokeWidth={2} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search patients..."
@@ -206,7 +240,7 @@ export default function CHWHomeScreen() {
         </View>
       </View>
 
-      {/* Filter Pills */}
+      {/* ── Filter Pills ── */}
       <View style={styles.filterRow}>
         {FILTER_TABS.map(tab => (
           <TouchableOpacity
@@ -214,7 +248,7 @@ export default function CHWHomeScreen() {
             onPress={() => setActiveFilter(tab)}
             style={[
               styles.filterPill,
-              activeFilter === tab && styles.filterPillActive,
+              activeFilter === tab && { backgroundColor: FILTER_COLORS[tab], borderColor: FILTER_COLORS[tab] },
             ]}
             activeOpacity={0.7}
           >
@@ -228,24 +262,34 @@ export default function CHWHomeScreen() {
         ))}
       </View>
 
-      {/* Patient List */}
+      {/* ── Patient List ── */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
-          <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 40 }} />
+          <View style={{ gap: Spacing.sm }}>
+            <SkeletonCard />
+            <SkeletonCard style={{ opacity: 0.7 }} />
+            <SkeletonCard style={{ opacity: 0.4 }} />
+          </View>
         ) : filtered.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>🔍</Text>
-            <Text style={styles.emptyText}>No patients found</Text>
+            <View style={styles.emptyIconWrap}>
+              <UserX size={36} color={Colors.textMuted} strokeWidth={1.5} />
+            </View>
+            <Text style={styles.emptyTitle}>No patients found</Text>
+            <Text style={styles.emptyBody}>
+              {search ? `No results for "${search}"` : 'No patients match this filter'}
+            </Text>
           </View>
         ) : (
-          filtered.map(patient => (
+          filtered.map((patient, i) => (
             <PatientCard
               key={patient.id}
               patient={patient}
+              index={i}
               onPress={() => handlePatientPress(patient.id)}
             />
           ))
@@ -271,6 +315,10 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     color: 'rgba(255,255,255,0.7)',
   },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   name: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xl,
@@ -281,6 +329,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   alertBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.danger,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
@@ -299,7 +349,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoutText: { fontSize: 18, color: Colors.surface },
   statsRow: {
     flexDirection: 'row',
     padding: Spacing.base,
@@ -309,7 +358,6 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.1)',
     borderRadius: Radius.card,
     padding: Spacing.sm,
     alignItems: 'center',
@@ -317,12 +365,10 @@ const styles = StyleSheet.create({
   statNumber: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xl,
-    color: Colors.surface,
   },
   statLabel: {
     fontFamily: FontFamily.regular,
     fontSize: FontSize.xs,
-    color: 'rgba(255,255,255,0.7)',
     marginTop: 2,
   },
   searchRow: {
@@ -334,13 +380,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: Radius.input,
+    borderRadius: Radius.xl,
     paddingHorizontal: Spacing.md,
     gap: Spacing.sm,
     ...Shadow.md,
     minHeight: 48,
   },
-  searchIcon: { fontSize: 18 },
   searchInput: {
     flex: 1,
     fontFamily: FontFamily.regular,
@@ -362,10 +407,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  filterPillActive: {
-    backgroundColor: Colors.secondary,
-    borderColor: Colors.secondary,
-  },
   filterText: {
     fontFamily: FontFamily.medium,
     fontSize: FontSize.sm,
@@ -377,22 +418,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingBottom: Spacing.xxxl,
     gap: Spacing.sm,
+    paddingTop: Spacing.xs,
   },
+
+  // Patient card
   patientCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
+    borderRadius: Radius.xl,
     padding: Spacing.base,
     gap: Spacing.md,
     borderWidth: 1,
     borderColor: Colors.border,
     ...Shadow.sm,
+    overflow: 'hidden',
   },
   patientCardRed: {
-    borderColor: Colors.danger,
-    borderWidth: 2,
-    backgroundColor: Colors.riskActNow,
+    borderColor: Colors.danger + '60',
+    borderWidth: 1.5,
+    backgroundColor: '#FFF8F8',
+  },
+  redAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: Colors.danger,
+    borderTopLeftRadius: Radius.xl,
+    borderBottomLeftRadius: Radius.xl,
   },
   patientAvatar: {
     width: 48,
@@ -416,19 +471,31 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     color: Colors.textMuted,
   },
-  patientArrow: {
-    fontSize: 24,
-    color: Colors.textMuted,
-  },
+
+  // Empty state
   emptyState: {
     alignItems: 'center',
     paddingVertical: Spacing.xxxl,
     gap: Spacing.md,
   },
-  emptyEmoji: { fontSize: 48 },
-  emptyText: {
-    fontFamily: FontFamily.medium,
-    fontSize: FontSize.base,
+  emptyIconWrap: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: Colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  emptyTitle: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.md,
+    color: Colors.textPrimary,
+  },
+  emptyBody: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.sm,
     color: Colors.textMuted,
+    textAlign: 'center',
   },
 });

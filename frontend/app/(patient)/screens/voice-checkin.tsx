@@ -22,6 +22,8 @@ import {
 import { Routes } from '@/constants/routes';
 import { voiceService } from '@/services/voiceService';
 import { useAuthStore } from '@/store/authStore';
+import { ChevronLeft, Mic, Square } from 'lucide-react-native';
+import { Waveform } from '@/components/ui/Waveform';
 
 let RTCPeerConnection: any;
 let mediaDevices: any;
@@ -185,7 +187,7 @@ export default function VoiceCheckInScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.checkIn as any)}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <ChevronLeft size={24} color={Colors.primary} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>AI Voice Check-in</Text>
         <View style={{ width: 40 }} />
@@ -198,7 +200,7 @@ export default function VoiceCheckInScreen() {
           isActive && { transform: [{ scale: pulseAnim }] },
         ]}>
           <View style={styles.avatarInner}>
-            <Text style={styles.avatarEmoji}>🌸</Text>
+            <Mic size={44} color={Colors.surface} />
           </View>
         </Animated.View>
         
@@ -221,6 +223,13 @@ export default function VoiceCheckInScreen() {
           </Text>
         </View>
 
+        {/* Waveform shown when active */}
+        {isActive && (
+          <View style={styles.waveformRow}>
+            <Waveform isActive={isActive} color={Colors.primary} barCount={9} />
+          </View>
+        )}
+
         {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
 
         {/* Hidden RTCView to play the remote audio stream */}
@@ -242,7 +251,8 @@ export default function VoiceCheckInScreen() {
       <View style={styles.controls}>
         {!isActive && !isComplete && (
           <Button
-            label="🎙  Start Session"
+            label="Start Session"
+            icon={<Mic size={18} color={Colors.surface} />}
             onPress={handleStart}
             fullWidth
             size="lg"
@@ -250,7 +260,8 @@ export default function VoiceCheckInScreen() {
         )}
         {isActive && (
           <Button
-            label="⏹  End Session"
+            label="End Session"
+            icon={<Square size={18} color={Colors.primary} />}
             onPress={endCall}
             variant="outline"
             fullWidth
@@ -278,12 +289,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: 'rgba(243, 244, 246, 0.8)',
+    ...Shadow.sm,
   },
-  backBtn: { width: 40, height: 40, justifyContent: 'center' },
-  backText: { fontSize: 24, color: Colors.primary },
+  backBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
@@ -314,7 +334,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarEmoji: { fontSize: 50 },
   agentName: {
     fontFamily: FontFamily.display,
     fontSize: FontSize.xxl,
@@ -343,6 +362,11 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.regular,
     textAlign: 'center',
     paddingHorizontal: Spacing.lg,
+  },
+  waveformRow: {
+    marginTop: Spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   controls: {
     padding: Spacing.lg,

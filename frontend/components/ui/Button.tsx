@@ -106,7 +106,7 @@ export const Button = memo(({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: Radius.lg,
+    borderRadius: Radius.xl,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -124,11 +124,11 @@ const styles = StyleSheet.create({
   // Variants
   primary: {
     backgroundColor: Colors.primary,
-    ...Shadow.md,
+    ...Shadow.lg,
   },
   secondary: {
     backgroundColor: Colors.secondary,
-    ...Shadow.md,
+    ...Shadow.lg,
   },
   outline: {
     backgroundColor: 'transparent',
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   // Labels
   label: {
     fontFamily: FontFamily.semiBold,
-    letterSpacing: moderateScale(0.5),
+    letterSpacing: moderateScale(0.6),
   },
   label_primary: { color: Colors.surface },
   label_secondary: { color: Colors.surface },

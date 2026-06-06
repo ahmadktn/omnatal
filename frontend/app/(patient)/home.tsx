@@ -39,8 +39,10 @@ import {
   ChevronRight,
   TrendingUp,
   Calendar,
+  Hand,
 } from 'lucide-react-native';
 import { BottomTabBar } from '@/components/ui/BottomTabBar';
+import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 
 const { width } = Dimensions.get('window');
 
@@ -279,7 +281,10 @@ export default function HomeScreen() {
       <Animated.View entering={FadeInUp.springify()} style={styles.topBar}>
         <View style={styles.topBarLeft}>
           <Text style={styles.greeting}>{greeting},</Text>
-          <Text style={styles.name}>{firstName} 👋</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.name}>{firstName}</Text>
+            <Hand size={22} color={Colors.primary} style={{ marginLeft: 6, marginTop: 2 }} />
+          </View>
           <View style={styles.weekBadge}>
             <Text style={styles.weekBadgeText}>Week {weeksPregnant}</Text>
           </View>
@@ -314,29 +319,8 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── Risk Status Hero Card ── */}
         {loadingRisk ? (
-          <View style={{
-            backgroundColor: Colors.primaryLight,
-            borderRadius: 16,
-            padding: 16,
-            gap: 12 }}>
-            <View style={{
-              width: 100,
-              height: 28,
-              backgroundColor: Colors.border,
-              borderRadius: 100 }} />
-            <View style={{
-              width: '90%',
-              height: 16,
-              backgroundColor: Colors.border,
-              borderRadius: 8 }} />
-            <View style={{
-              width: '60%',
-              height: 12,
-              backgroundColor: Colors.border,
-              borderRadius: 8 }} />
-          </View>
+          <SkeletonCard />
         ) : (
           <TouchableOpacity
             onPress={() => goTo(Routes.riskDetail)}
@@ -543,6 +527,10 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.display,
     fontSize: FontSize.xl,
     color: Colors.textPrimary,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   weekBadge: {
     backgroundColor: Colors.primary,
