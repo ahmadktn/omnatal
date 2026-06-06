@@ -132,9 +132,10 @@ export const Timing = {
   slow: 500,
 } as const;
 
-export const getRiskColors = (level: 'low' | 'watch' | 'act_now') => {
+export const getRiskColors = (level: string) => {
   switch (level) {
     case 'low':
+    case 'green':
       return {
         bg: Colors.riskLow,
         text: Colors.riskLowText,
@@ -143,6 +144,7 @@ export const getRiskColors = (level: 'low' | 'watch' | 'act_now') => {
         color: Colors.success,
       };
     case 'watch':
+    case 'yellow':
       return {
         bg: Colors.riskWatch,
         text: Colors.riskWatchText,
@@ -151,12 +153,21 @@ export const getRiskColors = (level: 'low' | 'watch' | 'act_now') => {
         color: Colors.warning,
       };
     case 'act_now':
+    case 'red':
       return {
         bg: Colors.riskActNow,
         text: Colors.riskActNowText,
         border: Colors.riskActNowBorder,
         label: 'ACT NOW',
         color: Colors.danger,
+      };
+    default:
+      return {
+        bg: Colors.riskLow,
+        text: Colors.riskLowText,
+        border: Colors.riskLowBorder,
+        label: 'UNKNOWN',
+        color: Colors.textMuted,
       };
   }
 };

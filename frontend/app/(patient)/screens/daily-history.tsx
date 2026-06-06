@@ -32,7 +32,7 @@ export default function DailyHistoryScreen() {
 
   const toggle = useCallback((i: number) => {
     setExpanded(prev =>
-      prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i]
+      prev.includes(date) ? prev.filter(x => x !== date) : [...prev, date]
     );
   }, []);
 
@@ -143,7 +143,9 @@ export default function DailyHistoryScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Daily History</Text>
         <TouchableOpacity style={styles.monthBtn} activeOpacity={0.7}>
-          <Text style={styles.monthBtnText}>June 2025 ▾</Text>
+          <Text style={styles.monthBtnText}>
+            {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })} ▾
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -157,10 +159,10 @@ export default function DailyHistoryScreen() {
           const colors = getRiskColors(day.level);
 
           return (
-            <View key={i} style={styles.dayCard}>
+            <View key={day.date} style={styles.dayCard}>
               {/* Day Header */}
               <TouchableOpacity
-                onPress={() => toggle(i)}
+                onPress={() => toggle(day.date)}
                 activeOpacity={0.8}
                 style={styles.dayHeader}
               >
@@ -174,58 +176,19 @@ export default function DailyHistoryScreen() {
               {/* Expanded Content */}
               {isExpanded && (
                 <View style={styles.dayContent}>
-                  {/* Check-in */}
-                  <View style={styles.dayRow}>
-                    <Text style={styles.dayRowIcon}>
-                      {day.checkin.type === 'voice' ? '🎙' : '💬'}
-                    </Text>
-                    <View style={styles.dayRowText}>
-                      <Text style={styles.dayRowTitle}>
-                        {day.checkin.type === 'voice' ? 'Voice' : 'Chat'} Check-in
+                  {day.events.map((event: any, idx: number) => (
+                    <View key={idx} style={styles.dayRow}>
+                      <Text style={styles.dayRowIcon}>
+                        {event.type === 'checkin' ? '🎙' : event.type === 'bp_scan' ? '💓' : event.type === 'anemia_scan' ? '👁' : event.type === 'clinical' ? '🏥' : '📊'}
                       </Text>
-                      <Text style={styles.dayRowSub}>{day.checkin.summary}</Text>
-                    </View>
-                  </View>
-
-                  {/* BP */}
-                  {day.bp && (
-                    <View style={styles.dayRow}>
-                      <Text style={styles.dayRowIcon}>💓</Text>
                       <View style={styles.dayRowText}>
-                        <Text style={styles.dayRowTitle}>Blood Pressure</Text>
-                        <Text style={styles.dayRowSub}>
-                          {day.bp.value} mmHg · HR {day.bp.hr} bpm
-                        </Text>
+                        <Text style={styles.dayRowTitle}>{event.title}</Text>
+                        <Text style={styles.dayRowSub}>{event.summary}</Text>
+                        <Text style={styles.dayRowTime}>{new Date(event.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
                       </View>
+                      <RiskPill level={event.riskLevel} size="sm" />
                     </View>
-                  )}
-
-                  {/* Anemia */}
-                  {day.anemia && (
-                    <View style={styles.dayRow}>
-                      <Text style={styles.dayRowIcon}>👁</Text>
-                      <View style={styles.dayRowText}>
-                        <Text style={styles.dayRowTitle}>Anemia Scan</Text>
-                        <Text style={styles.dayRowSub}>{day.anemia.value}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* CHW Note */}
-                  {day.chwNote && (
-                    <View style={[styles.dayRow, styles.chwNote]}>
-                      <Text style={styles.dayRowIcon}>🏥</Text>
-                      <View style={styles.dayRowText}>
-                        <Text style={styles.dayRowTitle}>CHW Note</Text>
-                        <Text style={styles.dayRowSub}>{day.chwNote}</Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* No data */}
-                  {!day.bp && !day.anemia && !day.chwNote && (
-                    <Text style={styles.noData}>No scans recorded this day</Text>
-                  )}
+                  ))}
                 </View>
               )}
             </View>
@@ -235,6 +198,9 @@ export default function DailyHistoryScreen() {
     </View>
   );
 }
+
+// Adding useMemo import
+import { useMemo } from 'react';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },

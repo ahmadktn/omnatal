@@ -31,7 +31,7 @@ const ADVICE = {
     color: Colors.success,
     bg: Colors.riskLow,
     icon: '✅',
-    text: 'You are doing great! Continue your daily check-ins and stay hydrated. Your next ANC visit is on Friday.',
+    text: 'You are doing great! Continue your daily check-ins and stay hydrated.',
   },
   watch: {
     color: Colors.warning,
@@ -276,11 +276,14 @@ export default function RiskDetailScreen() {
               return (
                 <View key={i} style={styles.historyRow}>
                   <View style={[styles.historyDot, { backgroundColor: hColors.color }]} />
-                  <Text style={styles.historyDate}>{h.date}</Text>
-                  <RiskPill level={h.level} size="sm" />
+                  <Text style={styles.historyDate}>{new Date(h.timestamp).toLocaleDateString()}</Text>
+                  <RiskPill level={h.riskLevel} size="sm" />
                 </View>
               );
             })}
+            {timelineEvents.filter(e => e.type === 'risk_change').length === 0 && (
+              <Text style={{ color: Colors.textMuted }}>No history recorded.</Text>
+            )}
           </View>
         </Card>
 

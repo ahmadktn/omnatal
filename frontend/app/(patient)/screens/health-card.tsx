@@ -182,9 +182,15 @@ export default function HealthCardScreen() {
           {/* Last BP */}
           <View style={styles.cardBlock}>
             <Text style={styles.blockTitle}>Last BP Reading</Text>
-            <DataRow label="Blood Pressure" value="128 / 82 mmHg" />
-            <DataRow label="Heart Rate" value="88 bpm" />
-            <DataRow label="Date" value="Today, 9:14 AM" />
+            {latestBP ? (
+              <>
+                <DataRow label="Blood Pressure" value={`${latestBP.systolic} / ${latestBP.diastolic} mmHg`} />
+                <DataRow label="Heart Rate" value={`${latestBP.heartRate} bpm`} />
+                <DataRow label="Date" value={new Date(latestBP.timestamp).toLocaleString()} />
+              </>
+            ) : (
+              <Text style={styles.noData}>No records found</Text>
+            )}
           </View>
 
           <View style={styles.cardDivider} />
@@ -192,29 +198,30 @@ export default function HealthCardScreen() {
           {/* Last Anemia */}
           <View style={styles.cardBlock}>
             <Text style={styles.blockTitle}>Last Anemia Scan</Text>
-            <DataRow label="Result" value="Normal" />
-            <DataRow label="Date" value="Yesterday" />
-          </View>
-
-          <View style={styles.cardDivider} />
-
-          {/* CHW Reading */}
-          <View style={styles.cardBlock}>
-            <Text style={styles.blockTitle}>Last CHW Clinical Reading</Text>
-            <DataRow label="BP" value="120 / 78 mmHg" />
-            <DataRow label="Weight" value="72 kg" />
-            <DataRow label="Fundal Height" value="20 cm" />
-            <DataRow label="Fetal HR" value="142 bpm" />
+            {latestAnemia ? (
+              <>
+                <DataRow label="Result" value={latestAnemia.level.toUpperCase()} />
+                <DataRow label="Date" value={new Date(latestAnemia.timestamp).toLocaleString()} />
+              </>
+            ) : (
+              <Text style={styles.noData}>No records found</Text>
+            )}
           </View>
 
           <View style={styles.cardDivider} />
 
           {/* Check-in Summary */}
           <View style={styles.cardBlock}>
-            <Text style={styles.blockTitle}>Check-in Summary (Last 7 Days)</Text>
-            <DataRow label="Total Check-ins" value="5 of 7" />
-            <DataRow label="Last Check-in" value="Today, 10:30 AM" />
-            <DataRow label="Mode" value="Voice" />
+            <Text style={styles.blockTitle}>Latest Check-in</Text>
+            {latestCheckIn ? (
+              <>
+                <DataRow label="Mode" value={latestCheckIn.type.toUpperCase()} />
+                <DataRow label="Summary" value={latestCheckIn.summary || 'Completed'} />
+                <DataRow label="Date" value={new Date(latestCheckIn.timestamp).toLocaleString()} />
+              </>
+            ) : (
+              <Text style={styles.noData}>No records found</Text>
+            )}
           </View>
 
           {/* Card Footer */}
@@ -305,6 +312,7 @@ const styles = StyleSheet.create({
   dataRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dataLabel: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
   dataValue: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textPrimary },
+  noData: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center', paddingVertical: Spacing.sm },
   cardFooter: {
     backgroundColor: Colors.background,
     padding: Spacing.md,

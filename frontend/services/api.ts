@@ -2,6 +2,7 @@
 import axios from 'axios';
 import { Platform } from 'react-native';
 import { storage } from './storage';
+import { useAuthStore } from '../store/authStore';
 
 /**
  * For Web testing: http://localhost:8000
