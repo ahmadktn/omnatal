@@ -98,9 +98,9 @@ export const patientDb = {
     });
 
     await db.runAsync(
-      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [scan.id || null, scan.localId, scan.patientId, 'fingertip_ppg', resultJson, scan.timestamp, scan.synced ? 1 : 0]
+      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, risk_level, created_at, synced) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [scan.id || null, scan.localId, scan.patientId, 'fingertip_ppg', resultJson, scan.riskFlag, scan.timestamp, scan.synced ? 1 : 0]
     );
   },
 
@@ -115,9 +115,9 @@ export const patientDb = {
     });
 
     await db.runAsync(
-      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [scan.id || null, scan.localId, scan.patientId, 'pallor', resultJson, scan.timestamp, scan.synced ? 1 : 0]
+      `INSERT OR REPLACE INTO scans (id, local_id, patient_id, type, result, risk_level, created_at, synced) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [scan.id || null, scan.localId, scan.patientId, 'pallor', resultJson, scan.riskFlag, scan.timestamp, scan.synced ? 1 : 0]
     );
   },
 
@@ -144,7 +144,7 @@ export const patientDb = {
           systolic: result.systolic,
           diastolic: result.diastolic,
           heartRate: result.heartRate,
-          riskFlag: result.riskFlag,
+          riskFlag: r.risk_level || result.riskFlag || 'green',
           summary: result.summary,
           timestamp: r.created_at,
           synced: !!r.synced
@@ -156,7 +156,7 @@ export const patientDb = {
           patientId: r.patient_id,
           level: result.level,
           confidence: result.confidence,
-          riskFlag: result.riskFlag,
+          riskFlag: r.risk_level || result.riskFlag || 'green',
           summary: result.summary,
           timestamp: r.created_at,
           synced: !!r.synced
@@ -170,14 +170,16 @@ export const patientDb = {
     const db = await getDb();
     if (!db) return;
     await db.runAsync(
-      `INSERT OR REPLACE INTO checkins (id, local_id, patient_id, source, symptoms, raw_transcript, created_at, synced) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO checkins (id, local_id, patient_id, source, symptoms, summary, risk_level, raw_transcript, created_at, synced) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         checkIn.id || null, 
         checkIn.localId, 
         checkIn.patientId, 
         checkIn.type, 
         JSON.stringify(checkIn.symptoms || {}), 
+        checkIn.summary || null,
+        checkIn.riskLevel || 'green',
         checkIn.transcript || null, 
         checkIn.timestamp, 
         checkIn.synced ? 1 : 0
@@ -197,8 +199,8 @@ export const patientDb = {
       localId: r.local_id,
       patientId: r.patient_id,
       type: r.source as any,
-      summary: '', 
-      riskLevel: 'green', 
+      summary: r.summary || '', 
+      riskLevel: r.risk_level || 'green', 
       transcript: r.raw_transcript,
       symptoms: JSON.parse(r.symptoms),
       timestamp: r.created_at,

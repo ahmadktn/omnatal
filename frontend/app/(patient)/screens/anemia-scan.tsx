@@ -21,21 +21,43 @@ import {
   Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
+import { patientService } from '@/services/patientService';
+import { useAuthStore } from '@/store/authStore';
 
 type ScanState = 'instruction' | 'camera' | 'result';
 
 export default function AnemiaScanScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const [state, setState] = useState<ScanState>('instruction');
   const [showInfo, setShowInfo] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const handleOpenCamera = useCallback(() => {
     setState('camera');
   }, []);
 
-  const handleCapture = useCallback(() => {
-    setTimeout(() => setState('result'), 800);
-  }, []);
+  const handleCapture = useCallback(async () => {
+    setLoading(true);
+    // Simulate processing
+    setTimeout(async () => {
+      if (user?.id) {
+        try {
+          await patientService.saveAnemiaScan(user.id, {
+            level: 'normal',
+            confidence: 0.82,
+            riskFlag: 'low',
+            summary: 'The color of your conjunctiva appears normal.',
+            timestamp: new Date().toISOString(),
+          }, (user as any).gestationalWeek);
+        } catch (e) {
+          console.error('Failed to save anemia scan:', e);
+        }
+      }
+      setLoading(false);
+      setState('result');
+    }, 1200);
+  }, [user]);
 
   const handleRetake = useCallback(() => {
     setState('instruction');

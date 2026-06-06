@@ -1,6 +1,6 @@
 // app/(patient)/timeline.tsx
 
-import React, { memo } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   Platform,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
@@ -24,6 +25,9 @@ import {
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import { BottomTabBar } from '@/components/ui/BottomTabBar';
+import { usePatientStore } from '@/store/patientStore';
+import { useAuthStore } from '@/store/authStore';
+import { patientService } from '@/services/patientService';
 
 const { width } = Dimensions.get('window');
 
@@ -104,6 +108,24 @@ const RiskChart = memo(() => {
 });
 
 export default function TimelineScreen() {
+  const { timelineEvents } = usePatientStore();
+  const { user } = useAuthStore();
+  const [loading, setLoading] = useState(!timelineEvents.length);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const init = async () => {
+      try {
+        await patientService.loadLocalData(user.id);
+      } catch (e) {
+        console.error('Error loading timeline:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    init();
+  }, [user?.id]);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -124,31 +146,41 @@ export default function TimelineScreen() {
         {/* Events */}
         <Text style={styles.sectionLabel}>Activity Feed</Text>
         <View style={styles.feed}>
-          {EVENTS.map((event, i) => {
-            const colors = getRiskColors(event.level);
-            return (
-              <View key={event.id} style={styles.eventRow}>
-                <View style={styles.eventLine}>
-                  <View style={[styles.eventDot, { backgroundColor: colors.color }]} />
-                  {i < EVENTS.length - 1 && <View style={styles.eventConnector} />}
-                </View>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  style={styles.eventCard}
-                >
-                  <View style={styles.eventHeader}>
-                    <Text style={styles.eventIcon}>{event.icon}</Text>
-                    <View style={styles.eventText}>
-                      <Text style={styles.eventTitle}>{event.title}</Text>
-                      <Text style={styles.eventTime}>{event.time}</Text>
-                    </View>
-                    <RiskPill level={event.level} size="sm" />
+          {loading ? (
+            <ActivityIndicator size="small" color={Colors.primary} style={{ marginTop: 20 }} />
+          ) : timelineEvents.length === 0 ? (
+            <Text style={{ textAlign: 'center', color: Colors.textMuted, marginTop: 40 }}>
+              No activity recorded yet.
+            </Text>
+          ) : (
+            timelineEvents.map((event, i) => {
+              const colors = getRiskColors(event.riskLevel);
+              return (
+                <View key={event.id || i} style={styles.eventRow}>
+                  <View style={styles.eventLine}>
+                    <View style={[styles.eventDot, { backgroundColor: colors.color }]} />
+                    {i < timelineEvents.length - 1 && <View style={styles.eventConnector} />}
                   </View>
-                  <Text style={styles.eventSummary}>{event.summary}</Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.eventCard}
+                  >
+                    <View style={styles.eventHeader}>
+                      <Text style={styles.eventIcon}>
+                        {event.type === 'checkin' ? '🎙' : event.type === 'bp_scan' ? '💓' : event.type === 'anemia_scan' ? '👁' : event.type === 'clinical' ? '🏥' : '📊'}
+                      </Text>
+                      <View style={styles.eventText}>
+                        <Text style={styles.eventTitle}>{event.title}</Text>
+                        <Text style={styles.eventTime}>{new Date(event.timestamp).toLocaleString()}</Text>
+                      </View>
+                      <RiskPill level={event.riskLevel} size="sm" />
+                    </View>
+                    <Text style={styles.eventSummary}>{event.summary}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
         </View>
       </ScrollView>
 

@@ -2,9 +2,75 @@
 import api from './api';
 import { patientDb } from '../db/patientDb';
 import { syncQueue } from '../db/syncQueue';
-import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading } from '../types';
+import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading, TimelineEvent } from '../types';
+import { usePatientStore } from '../store/patientStore';
 
 export const patientService = {
+  /**
+   * Load data from local DB into the store
+   */
+  async loadLocalData(patientId: string) {
+    const store = usePatientStore.getState();
+    
+    // 1. Load BP Scans
+    const bpScans = await patientDb.getScans(patientId, 'fingertip_ppg');
+    store.bpHistory = bpScans;
+
+    // 2. Load Anemia Scans
+    const anemiaScans = await patientDb.getScans(patientId, 'pallor');
+    store.anemiaHistory = anemiaScans;
+
+    // 3. Load Check-ins
+    const checkins = await patientDb.getCheckIns(patientId);
+    store.checkIns = checkins;
+
+    // 4. Construct Timeline
+    const timeline: TimelineEvent[] = [];
+    
+    bpScans.forEach(s => timeline.push({
+      id: s.localId,
+      type: 'bp_scan',
+      title: 'Blood Pressure Scan',
+      summary: `${s.systolic}/${s.diastolic} mmHg`,
+      riskLevel: s.riskFlag,
+      timestamp: s.timestamp
+    }));
+
+    anemiaScans.forEach(s => timeline.push({
+      id: s.localId,
+      type: 'anemia_scan',
+      title: 'Anemia Scan',
+      summary: `Result: ${s.level.toUpperCase()}`,
+      riskLevel: s.riskFlag,
+      timestamp: s.timestamp
+    }));
+
+    checkins.forEach(c => timeline.push({
+      id: c.localId,
+      type: 'checkin',
+      title: `${c.type.toUpperCase()} Check-in`,
+      summary: c.summary || 'Daily check-in completed',
+      riskLevel: c.riskLevel,
+      timestamp: c.timestamp
+    }));
+
+    // Add clinical readings to timeline too
+    const readings = await patientDb.getClinicalReadings(patientId);
+    readings.forEach(r => timeline.push({
+      id: r.localId,
+      type: 'clinical',
+      title: 'Clinical Reading',
+      summary: `BP: ${r.bpSystolic}/${r.bpDiastolic} · Weight: ${r.weightKg}kg`,
+      riskLevel: 'green',
+      timestamp: r.timestamp
+    }));
+
+    timeline.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    store.setTimelineEvents(timeline);
+    
+    // Trigger store update
+    usePatientStore.setState({ ...store });
+  },
   /**
    * Get patient profile
    */
@@ -127,14 +193,14 @@ export const patientService = {
       const response = await api.get('/sync/pull', {
         params: { last_synced_at: lastSyncedAt }
       });
-      
-      const { clinical_readings } = response.data;
-      
-      // Save clinical readings to local DB
+
+      const { clinical_readings, scans, checkins, latest_risk_level } = response.data;
+
+      // 1. Save clinical readings
       for (const r of clinical_readings) {
         await patientDb.saveClinicalReading({
           id: r.id,
-          localId: r.local_id || r.id, // Fallback if no local_id
+          localId: r.local_id || r.id,
           patientId: r.patient_id,
           chwId: r.chw_id,
           bpSystolic: r.bp_systolic,
@@ -148,9 +214,64 @@ export const patientService = {
           synced: true
         });
       }
-      
-      return response.data;
-    } catch (error) {
+
+      // 2. Save scans
+      for (const s of scans) {
+        const res = s.result;
+        if (s.type === 'fingertip_ppg') {
+          await patientDb.saveBPScan({
+            localId: s.local_id,
+            patientId: s.patient_id,
+            systolic: res.systolic,
+            diastolic: res.diastolic,
+            heartRate: res.heartRate,
+            riskFlag: res.riskFlag,
+            summary: res.summary,
+            timestamp: s.client_created_at,
+            synced: true
+          });
+        } else {
+          await patientDb.saveAnemiaScan({
+            localId: s.local_id,
+            patientId: s.patient_id,
+            level: res.level,
+            confidence: res.confidence,
+            riskFlag: res.riskFlag,
+            summary: res.summary,
+            timestamp: s.client_created_at,
+            synced: true
+          });
+        }
+      }
+
+      // 3. Save checkins
+      for (const c of checkins) {
+        await patientDb.saveCheckIn({
+          localId: c.local_id,
+          patientId: c.patient_id,
+          type: c.source,
+          summary: '', # Summary might need to be re-generated or saved
+          riskLevel: 'green',
+          transcript: c.raw_transcript,
+          symptoms: c.symptoms,
+          timestamp: c.client_created_at,
+          synced: true
+        });
+        }
+
+        // 4. Update latest risk status
+        if (latest_risk_level) {
+        usePatientStore.getState().setRiskStatus({
+          level: latest_risk_level,
+          summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
+          factors: [],
+          timestamp: new Date().toISOString(),
+          lastUpdated: 'Just now'
+        });
+        }
+
+        return response.data;
+        } catch (error) {
       console.error('Failed to pull sync:', error);
       throw error;
     }

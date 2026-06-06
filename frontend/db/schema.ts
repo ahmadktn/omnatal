@@ -52,6 +52,7 @@ export const CREATE_TABLES_SQL = [
     patient_id TEXT NOT NULL,
     type TEXT NOT NULL, -- 'fingertip_ppg' | 'pallor'
     result TEXT NOT NULL, -- JSON string
+    risk_level TEXT DEFAULT 'green',
     gestational_week_at_scan INTEGER,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     synced INTEGER DEFAULT 0,
@@ -64,6 +65,8 @@ export const CREATE_TABLES_SQL = [
     patient_id TEXT NOT NULL,
     source TEXT NOT NULL, -- 'voice' | 'chat'
     symptoms TEXT NOT NULL, -- JSON string
+    summary TEXT,
+    risk_level TEXT DEFAULT 'green',
     raw_transcript TEXT,
     gestational_week_at_checkin INTEGER,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

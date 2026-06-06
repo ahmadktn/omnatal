@@ -1,6 +1,6 @@
 // app/(patient)/home.tsx
 
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   Platform,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Card } from '@/components/ui/Card';
@@ -39,6 +40,7 @@ import {
   TrendingUp,
   Calendar,
 } from 'lucide-react-native';
+import { patientService } from '@/services/patientService';
 
 const { width } = Dimensions.get('window');
 
@@ -185,7 +187,27 @@ const ScanCard = memo(({
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const { unreadNotifications } = usePatientStore();
+  const { 
+    riskStatus, 
+    bpHistory, 
+    anemiaHistory, 
+    unreadNotifications 
+  } = usePatientStore();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const init = async () => {
+      try {
+        await patientService.loadLocalData(user.id);
+      } catch (e) {
+        console.error('Error loading home data:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    init();
+  }, [user?.id]);
 
   const firstName = useMemo(() =>
     user?.fullName?.split(' ')[0] ?? 'Amina',
@@ -193,13 +215,17 @@ export default function HomeScreen() {
   );
 
   const weeksPregnant = useMemo(() =>
-    (user as any)?.weeksPregnant ?? 20,
+    (user as any)?.gestationalWeek ?? 20,
     [user]
   );
 
+  const latestBP = useMemo(() => bpHistory[0], [bpHistory]);
+  const latestAnemia = useMemo(() => anemiaHistory[0], [anemiaHistory]);
+
+  const currentRiskLevel = (riskStatus?.level as RiskLevel) || 'green';
   const riskColors = useMemo(() =>
-    getRiskColors(MOCK_RISK.level),
-    []
+    getRiskColors(currentRiskLevel),
+    [currentRiskLevel]
   );
 
   const goTo = useCallback((route: string) => {
@@ -212,6 +238,14 @@ export default function HomeScreen() {
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
   }, []);
+
+  if (loading && !bpHistory.length) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -270,14 +304,14 @@ export default function HomeScreen() {
             ]}
           >
             <View style={styles.riskCardTop}>
-              <RiskPill level={MOCK_RISK.level} size="lg" />
+              <RiskPill level={currentRiskLevel} size="lg" />
               <ChevronRight size={24} color={riskColors.text} opacity={0.6} />
             </View>
             <Text style={[styles.riskSummary, { color: riskColors.text }]}>
-              {MOCK_RISK.summary}
+              {riskStatus?.summary || 'Routine monitoring. Continue your daily check-ins.'}
             </Text>
             <Text style={[styles.riskUpdated, { color: riskColors.text }]}>
-              Last updated: {MOCK_RISK.lastUpdated}
+              Last updated: {riskStatus?.lastUpdated || 'Recently'}
             </Text>
           </Card>
         </TouchableOpacity>
@@ -372,24 +406,49 @@ export default function HomeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.scanCardsRow}
         >
-          <ScanCard
-            icon={Activity}
-            title="Blood Pressure"
-            value={`${MOCK_BP.systolic}/${MOCK_BP.diastolic}`}
-            sub={MOCK_BP.timestamp}
-            riskLevel="watch"
-            onPress={() => goTo(Routes.bpScan)}
-            index={0}
-          />
-          <ScanCard
-            icon={Eye}
-            title="Anemia"
-            value={MOCK_ANEMIA.level}
-            sub={MOCK_ANEMIA.timestamp}
-            riskLevel="low"
-            onPress={() => goTo(Routes.anemiaScan)}
-            index={1}
-          />
+          {latestBP ? (
+            <ScanCard
+              icon={Activity}
+              title="Blood Pressure"
+              value={`${latestBP.systolic}/${latestBP.diastolic}`}
+              sub={new Date(latestBP.timestamp).toLocaleString()}
+              riskLevel={latestBP.riskFlag}
+              onPress={() => goTo(Routes.scans)}
+              index={0}
+            />
+          ) : (
+            <ScanCard
+              icon={Activity}
+              title="Blood Pressure"
+              value="No data"
+              sub="Take your first scan"
+              riskLevel="green"
+              onPress={() => goTo(Routes.bpScan)}
+              index={0}
+            />
+          )}
+          
+          {latestAnemia ? (
+            <ScanCard
+              icon={Eye}
+              title="Anemia"
+              value={latestAnemia.level.toUpperCase()}
+              sub={new Date(latestAnemia.timestamp).toLocaleString()}
+              riskLevel={latestAnemia.riskFlag}
+              onPress={() => goTo(Routes.scans)}
+              index={1}
+            />
+          ) : (
+            <ScanCard
+              icon={Eye}
+              title="Anemia"
+              value="No data"
+              sub="Take your first scan"
+              riskLevel="green"
+              onPress={() => goTo(Routes.anemiaScan)}
+              index={1}
+            />
+          )}
         </ScrollView>
 
         {/* ── Upcoming Reminder ── */}
