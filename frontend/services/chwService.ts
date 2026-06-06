@@ -11,10 +11,48 @@ export const chwService = {
   async getPatients(): Promise<PatientSummary[]> {
     try {
       const response = await api.get('/chw/patients');
-      return response.data;
+      return response.data.map((p: any) => ({
+        id: p.id,
+        fullName: p.full_name,
+        gestationalWeek: p.gestational_week,
+        riskStatus: p.latest_risk_level,
+        lastCheckIn: p.last_check_in,
+        profilePhoto: p.profile_photo
+      }));
     } catch (error) {
       console.error('Failed to fetch patients:', error);
       return [];
+    }
+  },
+
+  /**
+   * Get full details for a specific patient
+   */
+  async getPatientDetail(id: string): Promise<any> {
+    try {
+      const response = await api.get(`/chw/patients/${id}`);
+      const p = response.data;
+      return {
+        id: p.id,
+        fullName: p.full_name,
+        age: p.age,
+        gestationalWeek: p.gestational_week,
+        gravida: p.gravida,
+        parity: p.parity,
+        priorPph: p.prior_pph,
+        priorPreeclampsia: p.prior_preeclampsia,
+        priorGestaHtn: p.prior_gesta_htn,
+        kinName: p.kin_name,
+        kinPhone: p.kin_phone,
+        kinRelationship: p.kin_relationship,
+        checkInPreference: p.checkin_preference,
+        profilePhoto: p.profile_photo,
+        riskLevel: p.latest_risk_level,
+        timeline: p.timeline
+      };
+    } catch (error) {
+      console.error('Failed to fetch patient detail:', error);
+      throw error;
     }
   },
 
