@@ -63,5 +63,8 @@ class ClinicalReadingSyncItem(BaseModel):
     created_at: datetime
 
 class SyncPullResponse(BaseModel):
-    clinical_readings: List[ClinicalReadingSyncItem]
+    clinical_readings: List[ClinicalReadingSyncItem] = []
+    scans: List[ScanSyncItem] = []
+    checkins: List[CheckinSyncItem] = []
+    latest_risk_level: str = "green"
     server_time: datetime

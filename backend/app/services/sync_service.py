@@ -101,13 +101,14 @@ class SyncService:
         )
 
     async def pull_data(self, patient_id: UUID, last_synced_at: Optional[datetime], db: AsyncSession) -> SyncPullResponse:
-        query = select(ClinicalReading).where(ClinicalReading.patient_id == patient_id)
+        from app.schemas.sync import ScanSyncItem, CheckinSyncItem
         
+        # 1. Pull Clinical Readings
+        query_readings = select(ClinicalReading).where(ClinicalReading.patient_id == patient_id)
         if last_synced_at:
-            query = query.where(ClinicalReading.created_at > last_synced_at)
-        
-        result = await db.execute(query.order_by(ClinicalReading.created_at.desc()))
-        readings = result.scalars().all()
+            query_readings = query_readings.where(ClinicalReading.created_at > last_synced_at)
+        result_readings = await db.execute(query_readings.order_by(ClinicalReading.created_at.desc()))
+        readings = result_readings.scalars().all()
 
         clinical_items = [
             ClinicalReadingSyncItem(
@@ -125,8 +126,53 @@ class SyncService:
             ) for r in readings
         ]
 
+        # 2. Pull Scans
+        query_scans = select(Scan).where(Scan.patient_id == patient_id)
+        if last_synced_at:
+            query_scans = query_scans.where(Scan.created_at > last_synced_at)
+        result_scans = await db.execute(query_scans.order_by(Scan.created_at.desc()))
+        scans = result_scans.scalars().all()
+        scan_items = [
+            ScanSyncItem(
+                local_id=s.local_id,
+                client_created_at=s.client_created_at or s.created_at,
+                type=s.type,
+                result=s.result,
+                gestational_week_at_scan=s.gestational_week_at_scan
+            ) for s in scans
+        ]
+
+        # 3. Pull Checkins
+        query_checkins = select(Checkin).where(Checkin.patient_id == patient_id)
+        if last_synced_at:
+            query_checkins = query_checkins.where(Checkin.created_at > last_synced_at)
+        result_checkins = await db.execute(query_checkins.order_by(Checkin.created_at.desc()))
+        checkins = result_checkins.scalars().all()
+        checkin_items = [
+            CheckinSyncItem(
+                local_id=c.local_id,
+                client_created_at=c.client_created_at or c.created_at,
+                source=c.source,
+                symptoms=c.symptoms,
+                raw_transcript=c.raw_transcript,
+                gestational_week_at_checkin=c.gestational_week_at_checkin
+            ) for c in checkins
+        ]
+
+        # 4. Latest Risk Level
+        risk_result = await db.execute(
+            select(RiskEvent.level)
+            .where(RiskEvent.patient_id == patient_id)
+            .order_by(desc(RiskEvent.created_at))
+            .limit(1)
+        )
+        latest_risk = risk_result.scalar_one_or_none() or "green"
+
         return SyncPullResponse(
             clinical_readings=clinical_items,
+            scans=scan_items,
+            checkins=checkin_items,
+            latest_risk_level=latest_risk,
             server_time=datetime.utcnow()
         )
 
