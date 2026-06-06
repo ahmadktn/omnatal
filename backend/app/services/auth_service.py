@@ -73,6 +73,14 @@ class AuthService:
                 parity=data.parity or 0
             )
             db.add(profile)
+        elif data.role == "chw":
+            profile = CHWProfile(
+                user_id=user.id,
+                full_name=data.full_name,
+                employee_id=data.employee_id,
+                facility_name=data.facility_name
+            )
+            db.add(profile)
         
         await db.commit()
         await db.refresh(user)

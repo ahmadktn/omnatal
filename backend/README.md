@@ -110,5 +110,13 @@ Run the test suite using `pytest`:
 pytest
 ```
 
+## ⚠️ Pending Migrations
+The following migrations need to be generated and run once the database is available:
+- Add `facility_name` to `chw_profiles` table.
+```bash
+uv run alembic revision --autogenerate -m "add_facility_name_to_chw_profiles"
+uv run alembic upgrade head
+```
+
 ---
 *Omnatal - Empowering Maternal Health Everywhere.*

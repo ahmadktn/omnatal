@@ -29,5 +29,41 @@ async def logout(body: LogoutRequest, db: AsyncSession = Depends(get_db)):
     return await auth_service.logout(body, db)
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: User = Depends(get_current_user)):
-    return current_user
+async def get_me(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    from sqlalchemy import select
+    from app.models.user_patient import PatientProfile, CHWProfile
+    
+    # Base response
+    resp_data = {
+        "id": current_user.id,
+        "phone": current_user.phone,
+        "role": current_user.role,
+        "is_verified": current_user.is_verified
+    }
+    
+    if current_user.role == "patient":
+        result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
+        profile = result.scalar_one_or_none()
+        if profile:
+            resp_data.update({
+                "full_name": profile.full_name,
+                "age": profile.age,
+                "gestational_week": profile.gestational_week,
+                "gravida": profile.gravida,
+                "parity": profile.parity
+            })
+    elif current_user.role == "chw":
+        result = await db.execute(select(CHWProfile).where(CHWProfile.user_id == current_user.id))
+        profile = result.scalar_one_or_none()
+        if profile:
+            resp_data.update({
+                "full_name": profile.full_name,
+                "employee_id": profile.employee_id,
+                "facility_name": profile.facility_name,
+                "coverage_area": profile.coverage_area
+            })
+            
+    return resp_data
