@@ -16,7 +16,7 @@ import {
 import { Colors } from '@/constants/theme';
 import { useAuthStore } from '@/store/authStore';
 import { maxContentWidth } from '@/constants/responsive';
-import { initDatabase } from '@/db/schema';
+import { initializeDatabase } from '@/db/schema';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 
 function AdaptiveContainer({ children }: { children: React.ReactNode }) {
@@ -54,7 +54,7 @@ export default function RootLayout() {
       return;
     }
     
-    initDatabase()
+    initializeDatabase()
       .then(() => {
         console.log('Database initialized');
         setDbInitialized(true);
