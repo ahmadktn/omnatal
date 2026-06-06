@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi import HTTPException, status
-from app.models.user_patient import User, PatientProfile, RefreshToken
+from app.models.user_patient import User, PatientProfile, CHWProfile, RefreshToken
 from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, RefreshRequest, LogoutRequest
 from app.utils.jwt import hash_password, verify_password, create_access_token, create_refresh_token
 from app.config import settings
