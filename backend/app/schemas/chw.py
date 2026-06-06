@@ -8,6 +8,8 @@ class PatientListItem(BaseModel):
     full_name: str
     gestational_week: int
     latest_risk_level: Optional[str] = "green"
+    last_check_in: Optional[datetime] = None
+    profile_photo: Optional[str] = None
 
 class ClinicalReadingCreate(BaseModel):
     """Schema for a Community Health Worker to submit a clinical reading for a patient."""
@@ -51,5 +53,8 @@ class PatientDetailResponse(BaseModel):
     prior_gesta_htn: bool
     kin_name: Optional[str]
     kin_phone: Optional[str]
+    kin_relationship: Optional[str] = None
+    checkin_preference: Optional[str] = "voice"
+    profile_photo: Optional[str] = None
     latest_risk_level: Optional[str]
     timeline: List[Dict[str, Any]] = [] # Combined checkins, scans, readings
