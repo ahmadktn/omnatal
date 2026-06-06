@@ -28,7 +28,7 @@ async def get_patient_detail(
         raise HTTPException(status_code=404, detail="Patient not found")
     return detail
 
-@router.post("/patients/{patient_id}/readings", response_model=ClinicalReadingResponse)
+@router.post("/patients/{patient_id}/clinical-readings", response_model=ClinicalReadingResponse)
 async def add_clinical_reading(
     patient_id: UUID,
     body: ClinicalReadingCreate,
