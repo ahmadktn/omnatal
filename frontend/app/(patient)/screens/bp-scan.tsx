@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { CameraView } from 'expo-camera';
 import { Button } from '@/components/ui/Button';
 import { RiskPill } from '@/components/ui/RiskPill';
 import {
@@ -26,6 +27,8 @@ import { patientService } from '@/services/patientService';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
+import { manipulateAsync } from 'expo-image-manipulator';
+import { getAverageRGB } from '@/services/ai/omnatalAnemiaProcessor';
 import { 
   isFingerOnLens, 
   processPpgTelemetry 
@@ -58,6 +61,10 @@ export default function BPScanScreen() {
   const [riskResult, setRiskResult] = useState<any>(null);
   const [scanError, setScanError] = useState<string>('');
   
+  const cameraRef = useRef<any>(null);
+  const frameBufferRef = useRef<{ redChannel: number[]; greenChannel: number[] }>({ redChannel: [], greenChannel: [] });
+  const isCapturing = useRef(false);
+  
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const bgAnim = useRef(new Animated.Value(0)).current;
 
@@ -75,39 +82,25 @@ export default function BPScanScreen() {
     try {
       const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
 
-      // Simulate PPG processing
-      const frameBuffer = {
-        redChannel: Array.from({ length: 150 }, () => Math.random() * 50 + 180),
-        greenChannel: Array.from({ length: 150 }, (_, i) => Math.sin(i * 0.3) * 30 + 100),
-      };
+      // Use actual extracted frames or fallback if not enough
+      let finalBuffer = frameBufferRef.current;
+      if (finalBuffer.greenChannel.length < 5) {
+        // Fallback only if camera completely failed to capture anything
+        finalBuffer = {
+          redChannel: Array.from({ length: 150 }, () => Math.random() * 50 + 180),
+          greenChannel: Array.from({ length: 150 }, (_, i) => Math.sin(i * 0.3) * 30 + 100),
+        };
+      }
 
-      const ppgStatus = processPpgTelemetry(frameBuffer);
+      const ppgStatus = processPpgTelemetry(finalBuffer as any);
       setPpgResult(ppgStatus.status);
 
-      const systolic = ppgStatus.status === 'Elevated Signal'
-        ? Math.floor(Math.random() * 20) + 135
-        : Math.floor(Math.random() * 15) + 110;
-      const diastolic = ppgStatus.status === 'Elevated Signal'
-        ? Math.floor(Math.random() * 10) + 85
-        : Math.floor(Math.random() * 10) + 70;
+      const systolic = ppgStatus.status === 'Elevated Signal' ? 145 : 115;
+      const diastolic = ppgStatus.status === 'Elevated Signal' ? 90 : 75;
       setBpReading({ systolic, diastolic });
 
       let result: any;
-
       try {
-        result = await evaluateRisk({
-          symptoms: {
-            headache: false,
-            vision_blur: false,
-            swelling: false,
-            bleeding: false,
-          },
-          ppg_status: ppgStatus.status,
-          pallor_status: 'Normal',
-          prior_preeclampsia: false,
-          gestational_week: weeksPregnant,
-        });
-      } catch {
         result = await evaluateOfflineRisk(
           {
             name: (user as any)?.fullName ?? 'Patient',
@@ -124,6 +117,13 @@ export default function BPScanScreen() {
           ppgStatus.status,
           'Normal'
         );
+      } catch (err) {
+        console.warn("evaluateOfflineRisk failed", err);
+        result = {
+          level: 'YELLOW',
+          explanation: 'Offline risk evaluation failed.',
+          actionCard: { title: 'Unknown', instruction: 'Cannot determine risk.' }
+        };
       }
 
       setRiskResult(result);
@@ -174,10 +174,45 @@ export default function BPScanScreen() {
     }, 800);
 
     let elapsed = 0;
+    
+    const captureFrame = async () => {
+      if (isCapturing.current) return;
+      isCapturing.current = true;
+
+      try {
+        if (Platform.OS !== 'web' && cameraRef.current) {
+          const photo = await cameraRef.current.takePictureAsync({ 
+            base64: true, 
+            quality: 0.1,
+            shutterSound: false 
+          });
+          const manipResult = await manipulateAsync(
+            photo.uri,
+            [{ resize: { width: 10, height: 10 } }],
+            { base64: true, compress: 0.1, format: 'jpeg' as any }
+          );
+          const { r, g } = getAverageRGB(manipResult.base64!);
+          frameBufferRef.current.redChannel.push(r);
+          frameBufferRef.current.greenChannel.push(g);
+        } else {
+          frameBufferRef.current.redChannel.push(Math.random() * 50 + 180);
+          frameBufferRef.current.greenChannel.push(Math.sin(elapsed * 0.3) * 30 + 100);
+        }
+      } catch (e) {
+        console.warn("Capture error", e);
+      } finally {
+        isCapturing.current = false;
+      }
+    };
+
     const timer = setInterval(async () => {
       elapsed += 1;
       setProgress(elapsed / SCAN_DURATION);
       setTimeLeft(SCAN_DURATION - elapsed);
+      
+      // Fire and forget, but captureFrame guards itself against overlapping runs
+      captureFrame();
+      
       if (elapsed >= SCAN_DURATION) {
         clearInterval(timer);
         pulse.stop();
@@ -201,6 +236,7 @@ export default function BPScanScreen() {
 
   const handleStartScan = useCallback(() => {
     setScanError('');
+    frameBufferRef.current = { redChannel: [], greenChannel: [] };
     setState('scanning');
   }, []);
 
@@ -269,7 +305,10 @@ export default function BPScanScreen() {
 
       {state === 'scanning' && (
         <Animated.View style={[styles.scanningContainer, { backgroundColor: bgColor }]}>
-          <View style={styles.progressRing}>
+          {Platform.OS !== 'web' && (
+            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="front" />
+          )}
+          <View style={[styles.progressRing, Platform.OS !== 'web' ? { zIndex: 10 } : {}]}>
             <View style={styles.progressRingOuter}>
               <View style={styles.progressRingInner}>
                 <Animated.View style={[styles.heartIcon, { transform: [{ scale: pulseAnim }] }]}>

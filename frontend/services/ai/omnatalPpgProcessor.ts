@@ -15,7 +15,7 @@ export function isFingerOnLens(avgRed: number, avgGreen: number, avgBlue: number
 // Task 3.6 & 3.7: Extract PPG trends to identify cardiovascular changes[cite: 1]
 export function processPpgTelemetry(frameData: FrameBuffer) {
   const signalLength = frameData.greenChannel.length;
-  if (signalLength < 100) return { status: "Weak Signal", message: "Press firmer and hold still." };[cite: 1]
+  if (signalLength < 100) return { status: "Weak Signal", message: "Press firmer and hold still." };
 
   // Calculate simple peak-to-peak intervals as a crude HRV proxy
   let peaks = 0;

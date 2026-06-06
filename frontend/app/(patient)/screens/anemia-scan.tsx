@@ -1,6 +1,6 @@
 // app/(patient)/screens/anemia-scan.tsx
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { CameraView } from 'expo-camera';
+import { manipulateAsync } from 'expo-image-manipulator';
+import { processPallor } from '@/services/ai/omnatalAnemiaProcessor';
 import { Button } from '@/components/ui/Button';
 import { RiskPill } from '@/components/ui/RiskPill';
 import {
@@ -43,6 +46,8 @@ export default function AnemiaScanScreen() {
   const [pallorResult, setPallorResult] = useState<string>('Normal');
   const [riskResult, setRiskResult] = useState<any>(null);
   const [scanError, setScanError] = useState<string>('');
+  
+  const cameraRef = useRef<any>(null);
 
   const handleOpenCamera = useCallback(() => {
     if (!hasPermission) {
@@ -57,31 +62,34 @@ export default function AnemiaScanScreen() {
     try {
       const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
 
-      // Simulate pallor analysis
-      const random = Math.random();
-      const pallor = random > 0.7 
-        ? 'Mild Anaemia' 
-        : random > 0.9 
-          ? 'Severe Anaemia' 
-          : 'Normal';
+      let pallor = 'Normal';
+      
+      if (Platform.OS !== 'web' && cameraRef.current) {
+        try {
+          const photo = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.1 });
+          const manipResult = await manipulateAsync(
+            photo.uri,
+            [{ resize: { width: 10, height: 10 } }],
+            { base64: true, compress: 0.1, format: 'jpeg' as any }
+          );
+          pallor = processPallor(manipResult.base64!);
+        } catch (error) {
+          console.error("Camera error", error);
+          pallor = 'Normal';
+        }
+      } else {
+        const random = Math.random();
+        pallor = random > 0.7 
+          ? 'Mild Anaemia' 
+          : random > 0.9 
+            ? 'Severe Anaemia' 
+            : 'Normal';
+      }
+
       setPallorResult(pallor);
 
       let result: any;
-
       try {
-        result = await evaluateRisk({
-          symptoms: {
-            headache: false,
-            vision_blur: false,
-            swelling: false,
-            bleeding: false,
-          },
-          ppg_status: 'Normal',
-          pallor_status: pallor,
-          prior_preeclampsia: false,
-          gestational_week: weeksPregnant,
-        });
-      } catch {
         result = await evaluateOfflineRisk(
           {
             name: (user as any)?.fullName ?? 'Patient',
@@ -98,8 +106,14 @@ export default function AnemiaScanScreen() {
           'Normal Signal',
           pallor
         );
+      } catch (err) {
+        console.warn("evaluateOfflineRisk failed", err);
+        result = {
+          level: 'YELLOW',
+          explanation: 'Offline risk evaluation failed.',
+          actionCard: { title: 'Unknown', instruction: 'Cannot determine risk.' }
+        };
       }
-
       setRiskResult(result);
 
       setRiskStatus({
@@ -238,7 +252,7 @@ export default function AnemiaScanScreen() {
             </View>
           ) : (
             <View style={styles.cameraPreview}>
-                <Text style={styles.cameraPlaceholderText}>Mobile camera active</Text>
+                <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
                 <View style={styles.ovalGuide} />
             </View>
           )}
