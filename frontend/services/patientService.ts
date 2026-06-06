@@ -2,7 +2,7 @@
 import api from './api';
 import { patientDb } from '../db/patientDb';
 import { syncQueue } from '../db/syncQueue';
-import { Patient, BPScanResult, AnemiaScanResult, CheckIn } from '../types';
+import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading } from '../types';
 
 export const patientService = {
   /**
@@ -50,14 +50,15 @@ export const patientService = {
     const syncPayload: any = {
       checkins: [],
       scans: [],
-      risk_events: []
+      risk_events: [],
+      clinical_readings: []
     };
 
-    const itemIds: number[] = [];
+    const itemIdsToDequeue: number[] = [];
 
     for (const item of queue) {
       const data = JSON.parse(item.data);
-      itemIds.push(item.id);
+      let processed = false;
 
       if (item.table_name === 'scans') {
         const scan = data.scan;
@@ -70,6 +71,7 @@ export const patientService = {
             : { systolic: scan.systolic, diastolic: scan.diastolic, heartRate: scan.heartRate, riskFlag: scan.riskFlag, summary: scan.summary },
           gestational_week_at_scan: data.gestationalWeek
         });
+        processed = true;
       } else if (item.table_name === 'checkins') {
         const checkIn = data.checkIn;
         syncPayload.checkins.push({
@@ -80,6 +82,25 @@ export const patientService = {
           raw_transcript: checkIn.transcript,
           gestational_week_at_checkin: data.gestationalWeek
         });
+        processed = true;
+      } else if (item.table_name === 'clinical_readings') {
+        syncPayload.clinical_readings.push({
+          local_id: data.localId,
+          patient_id: data.patientId,
+          bp_systolic: data.bpSystolic,
+          bp_diastolic: data.bpDiastolic,
+          weight_kg: data.weightKg,
+          fundal_height_cm: data.fundalHeightCm,
+          fetal_heart_rate: data.fetalHeartRate,
+          proteinuria: data.proteinuria,
+          notes: data.notes,
+          client_created_at: data.timestamp
+        });
+        processed = true;
+      }
+
+      if (processed) {
+        itemIdsToDequeue.push(item.id);
       }
     }
 
@@ -87,11 +108,9 @@ export const patientService = {
       const response = await api.post('/sync', syncPayload);
       if (response.data.success) {
         // Clear successfully synced items from queue
-        for (const id of itemIds) {
+        for (const id of itemIdsToDequeue) {
           await syncQueue.dequeue(id);
         }
-        // Mark as synced in local DB (this is a bit simplified, usually you'd iterate)
-        // But for now, we'll let the next pull/refresh handle local status
       }
       return response.data;
     } catch (error) {

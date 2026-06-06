@@ -16,24 +16,23 @@ async def sync_push(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    # For now, we assume current_user is a patient or we have their patient_id
-    # If CHW is syncing for a patient, we'd need a different approach or patient_id in body
-    # But based on PRD, the mobile app pushes its own data.
-    
-    # We need to get the patient_id associated with the user
-    # Let's assume User has a patient_profile relation or we can query it
     from sqlalchemy import select
-    from app.models.user_patient import PatientProfile
+    from app.models.user_patient import PatientProfile, CHWProfile
     
-    result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
-    profile = result.scalar_one_or_none()
+    patient_id = None
+    chw_id = None
     
-    if not profile:
-        # If it's a CHW, they might be syncing clinical readings for multiple patients
-        # But SyncPushRequest currently only handles checkins/scans/risk_events which are patient-centric
+    if current_user.role == "patient":
+        result = await db.execute(select(PatientProfile.id).where(PatientProfile.user_id == current_user.id))
+        patient_id = result.scalar_one_or_none()
+    elif current_user.role == "chw":
+        result = await db.execute(select(CHWProfile.id).where(CHWProfile.user_id == current_user.id))
+        chw_id = result.scalar_one_or_none()
+    
+    if not patient_id and not chw_id:
         return SyncResponse(success=False, synced_counts={}, last_synced_at=datetime.utcnow())
 
-    return await sync_service.sync_data(profile.id, body, db)
+    return await sync_service.sync_data(patient_id, chw_id, body, db)
 
 @router.get("/pull", response_model=SyncPullResponse)
 async def sync_pull(
@@ -44,10 +43,14 @@ async def sync_pull(
     from sqlalchemy import select
     from app.models.user_patient import PatientProfile
     
-    result = await db.execute(select(PatientProfile).where(PatientProfile.user_id == current_user.id))
-    profile = result.scalar_one_or_none()
+    # Pulling clinical readings currently only makes sense for Patients (their own)
+    # or CHWs (all their assigned patients' updates if we want to sync them back)
+    # PRD focus is Patient pulling their records.
     
-    if not profile:
+    result = await db.execute(select(PatientProfile.id).where(PatientProfile.user_id == current_user.id))
+    patient_id = result.scalar_one_or_none()
+    
+    if not patient_id:
         return SyncPullResponse(clinical_readings=[], server_time=datetime.utcnow())
 
-    return await sync_service.pull_data(profile.id, last_synced_at, db)
+    return await sync_service.pull_data(patient_id, last_synced_at, db)
