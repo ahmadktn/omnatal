@@ -217,7 +217,7 @@ export default function RegisterPatientScreen() {
       router.replace('/(patient)/home');
     } catch (error: any) {
       setSubmitError(
-        error?.message ??
+        error?.response?.data?.detail ?? error?.message ??
         'Registration failed. Please try again.'
       );
     } finally {

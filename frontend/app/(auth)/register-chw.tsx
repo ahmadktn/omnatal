@@ -89,7 +89,7 @@ export default function RegisterCHWScreen() {
       router.replace('/(chw)/chw-home');
     } catch (error: any) {
       setSubmitError(
-        error?.message ??
+        error?.response?.data?.detail ?? error?.message ??
         'Registration failed. Please try again.'
       );
     } finally {

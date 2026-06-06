@@ -86,7 +86,7 @@ export default function LoginScreen() {
       }
     } catch (error: any) {
       setLoginError(
-        error?.message ??
+        error?.response?.data?.detail ?? error?.message ??
         'Incorrect phone or password.'
       );
     } finally {
