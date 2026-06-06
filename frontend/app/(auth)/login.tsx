@@ -47,6 +47,16 @@ export default function LoginScreen() {
     }
   };
 
+  const handleBack = () => {
+    if (step === 'password') {
+      setStep('phone');
+      setPassword('');
+      setLoginError('');
+    } else {
+      router.replace('/role-select');
+    }
+  };
+
   const handleLogin = useCallback(async () => {
     if (!passwordValid) return;
     setLoading(true);
@@ -86,7 +96,7 @@ export default function LoginScreen() {
       }
     } catch (error: any) {
       setLoginError(
-        error?.response?.data?.detail ?? error?.message ??
+        error?.message ??
         'Incorrect phone or password.'
       );
     } finally {
@@ -95,7 +105,10 @@ export default function LoginScreen() {
   }, [phone, password, passwordValid, setAuth, router]);
 
   const handleForgotPassword = () => {
-    Alert.alert('Forgot Password', 'Contact support to reset your password');
+    Alert.alert(
+      "Forgot Password",
+      "Please contact support to reset your password."
+    );
   };
 
   return (
@@ -106,7 +119,7 @@ export default function LoginScreen() {
       showsVerticalScrollIndicator={false}
     >
       <TouchableOpacity
-        onPress={() => step === 'password' ? setStep('phone') : router.replace('/role-select')}
+        onPress={handleBack}
         style={styles.backBtn}
         activeOpacity={0.7}
       >
@@ -118,20 +131,20 @@ export default function LoginScreen() {
       </Text>
       <Text style={styles.sub}>
         {step === 'phone' 
-          ? 'Enter your phone number to continue' 
-          : `Hi ${phone}`}
+          ? 'Enter your phone number' 
+          : `Logging in as +234${phone}`}
       </Text>
 
       {step === 'phone' ? (
         <View style={styles.form}>
           <Text style={styles.inputLabel}>Phone Number</Text>
-          <View style={styles.phoneRow}>
+          <View style={styles.inputRow}>
             <View style={styles.countryCode}>
               <Text style={styles.countryFlag}>🇳🇬</Text>
               <Text style={styles.countryCodeText}>+234</Text>
             </View>
             <TextInput
-              style={styles.phoneInput}
+              style={styles.textInput}
               value={phone}
               onChangeText={setPhone}
               placeholder="800 000 0000"
@@ -153,12 +166,12 @@ export default function LoginScreen() {
       ) : (
         <View style={styles.form}>
           <Text style={styles.inputLabel}>Password</Text>
-          <View style={styles.passwordRow}>
+          <View style={styles.inputRow}>
             <TextInput
-              style={styles.passwordInput}
+              style={styles.textInput}
               value={password}
               onChangeText={setPassword}
-              placeholder="Min. 8 characters"
+              placeholder="Enter your password"
               placeholderTextColor={Colors.textMuted}
               secureTextEntry={!showPassword}
             />
@@ -166,7 +179,7 @@ export default function LoginScreen() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeIcon}
             >
-              <Text style={{ fontSize: 20 }}>{showPassword ? '👁️' : '🙈'}</Text>
+              <Text style={{ fontSize: 20 }}>{showPassword ? '👁️' : '👁‍🗨'}</Text>
             </TouchableOpacity>
           </View>
           
@@ -175,6 +188,10 @@ export default function LoginScreen() {
               {loginError}
             </Text>
           ) : null}
+
+          <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotBtn}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </TouchableOpacity>
 
           <View style={styles.ctaContainer}>
             <Button
@@ -186,10 +203,6 @@ export default function LoginScreen() {
               size="lg"
             />
           </View>
-          
-          <TouchableOpacity onPress={handleForgotPassword} style={styles.forgotBtn}>
-            <Text style={styles.forgotText}>Forgot password?</Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -212,17 +225,15 @@ const styles = StyleSheet.create({
   backText: { fontSize: moderateScale(24), color: Colors.primary },
   heading: { fontFamily: FontFamily.display, fontSize: moderateScale(40), color: Colors.primary, marginBottom: moderateScale(Spacing.md) },
   sub: { fontFamily: FontFamily.regular, fontSize: moderateScale(16), color: Colors.textMuted, lineHeight: 24, marginBottom: moderateScale(Spacing.xxl) },
-  form: { gap: Spacing.md, marginBottom: moderateScale(Spacing.xl) },
+  form: { gap: Spacing.md },
   inputLabel: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.textPrimary, marginBottom: -Spacing.xs },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.input, backgroundColor: Colors.surface, overflow: 'hidden', minHeight: 56 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.border, borderRadius: 12, backgroundColor: Colors.surface, overflow: 'hidden', minHeight: 56 },
   countryCode: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md, gap: Spacing.xs, borderRightWidth: 1, borderRightColor: Colors.border, height: '100%' },
   countryFlag: { fontSize: 20 },
   countryCodeText: { fontFamily: FontFamily.semiBold, fontSize: FontSize.base, color: Colors.textPrimary },
-  phoneInput: { flex: 1, paddingHorizontal: Spacing.base, fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textPrimary, height: 56 },
-  passwordRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.border, borderRadius: Radius.input, backgroundColor: Colors.surface, overflow: 'hidden', minHeight: 56 },
-  passwordInput: { flex: 1, paddingHorizontal: Spacing.base, fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textPrimary, height: 56 },
+  textInput: { flex: 1, paddingHorizontal: Spacing.base, fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textPrimary, height: 56 },
   eyeIcon: { paddingHorizontal: Spacing.md },
-  ctaContainer: { marginTop: Spacing.md },
+  ctaContainer: { marginTop: Spacing.lg },
   loginError: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.danger, textAlign: 'center', marginTop: Spacing.sm },
   forgotBtn: { alignItems: 'center', marginTop: Spacing.sm },
   forgotText: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.textMuted },

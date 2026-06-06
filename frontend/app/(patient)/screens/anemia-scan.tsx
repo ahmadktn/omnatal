@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Platform,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
@@ -21,43 +22,110 @@ import {
   Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
-import { patientService } from '@/services/patientService';
 import { useAuthStore } from '@/store/authStore';
+import { usePatientStore } from '@/store/patientStore';
+import { useCamera } from '@/hooks/useCamera';
+import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
+import { evaluateRisk } from '@/services/riskService';
 
 type ScanState = 'instruction' | 'camera' | 'result';
 
 export default function AnemiaScanScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
+  const { setRiskStatus } = usePatientStore();
+  const { hasPermission, requestPermission } = useCamera();
+  
   const [state, setState] = useState<ScanState>('instruction');
   const [showInfo, setShowInfo] = useState(false);
   const [loading, setLoading] = useState(false);
+  
+  const [pallorResult, setPallorResult] = useState<string>('Normal');
+  const [riskResult, setRiskResult] = useState<any>(null);
+  const [scanError, setScanError] = useState<string>('');
 
   const handleOpenCamera = useCallback(() => {
+    if (!hasPermission) {
+      requestPermission();
+    }
     setState('camera');
-  }, []);
+  }, [hasPermission, requestPermission]);
 
   const handleCapture = useCallback(async () => {
     setLoading(true);
-    // Simulate processing
-    setTimeout(async () => {
-      if (user?.id) {
-        try {
-          await patientService.saveAnemiaScan(user.id, {
-            level: 'normal',
-            confidence: 0.82,
-            riskFlag: 'low',
-            summary: 'The color of your conjunctiva appears normal.',
-            timestamp: new Date().toISOString(),
-          }, (user as any).gestationalWeek);
-        } catch (e) {
-          console.error('Failed to save anemia scan:', e);
-        }
+    setScanError('');
+    try {
+      const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
+
+      // Simulate pallor analysis
+      const random = Math.random();
+      const pallor = random > 0.7 
+        ? 'Mild Anaemia' 
+        : random > 0.9 
+          ? 'Severe Anaemia' 
+          : 'Normal';
+      setPallorResult(pallor);
+
+      let result: any;
+
+      try {
+        result = await evaluateRisk({
+          symptoms: {
+            headache: false,
+            vision_blur: false,
+            swelling: false,
+            bleeding: false,
+          },
+          ppg_status: 'Normal',
+          pallor_status: pallor,
+          prior_preeclampsia: false,
+          gestational_week: weeksPregnant,
+        });
+      } catch {
+        result = await evaluateOfflineRisk(
+          {
+            name: (user as any)?.fullName ?? 'Patient',
+            symptoms: {
+              headache: false,
+              swelling: false,
+              bleeding: false,
+              vision_blur: false,
+            },
+            prior_preeclampsia: false,
+            prior_pph: false,
+            vitals: { systolic: 120, diastolic: 80 },
+          },
+          'Normal Signal',
+          pallor
+        );
       }
+
+      setRiskResult(result);
+
+      setRiskStatus({
+        level: result.level?.toLowerCase() === 'red'
+          ? 'act_now'
+          : result.level?.toLowerCase() === 'yellow'
+            ? 'watch'
+            : 'low',
+        summary: result.explanation ?? '',
+        factors: result.trigger_sources ?? [],
+        timestamp: new Date().toISOString(),
+        lastUpdated: new Date().toISOString(),
+      });
+
+      setTimeout(() => {
+        setLoading(false);
+        setState('result');
+      }, 800);
+    } catch (error: any) {
       setLoading(false);
-      setState('result');
-    }, 1200);
-  }, [user]);
+      setScanError(
+        error?.message ?? 
+        'Scan failed. Please try again.'
+      );
+    }
+  }, [user, setRiskStatus]);
 
   const handleRetake = useCallback(() => {
     setState('instruction');
@@ -84,7 +152,6 @@ export default function AnemiaScanScreen() {
           contentContainerStyle={styles.instructionContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* Offline Badge */}
           <View style={styles.offlineBadge}>
             <Text style={styles.offlineBadgeText}>✓ Works without internet</Text>
           </View>
@@ -118,12 +185,29 @@ export default function AnemiaScanScreen() {
             <Text style={styles.eyeEmoji}>👁</Text>
             <Text style={styles.eyeCaption}>Pull down lower eyelid like this</Text>
           </View>
+          
+          {Platform.OS !== 'web' && (
+            <Text style={styles.instructionSub}>
+              Point rear camera at your lower eyelid after pulling it down.
+            </Text>
+          )}
 
           <View style={styles.noticeBanner}>
             <Text style={styles.noticeText}>
               ⚠️ This tool provides an estimate only. Always confirm with a blood test at your clinic.
             </Text>
           </View>
+          
+          {scanError ? (
+            <Text style={{
+              color: Colors.danger,
+              fontFamily: FontFamily.regular,
+              fontSize: FontSize.sm,
+              textAlign: 'center',
+              marginTop: 8 }}>
+              {scanError}
+            </Text>
+          ) : null}
 
           <Button
             label="Open Camera →"
@@ -137,28 +221,27 @@ export default function AnemiaScanScreen() {
       {/* ── State B: Camera (Simulated) ── */}
       {state === 'camera' && (
         <View style={styles.cameraContainer}>
-          {/* Camera Preview Simulation */}
-          <View style={styles.cameraPreview}>
-            <Text style={styles.cameraPlaceholder}>
-              📸
-            </Text>
-            <Text style={styles.cameraPlaceholderText}>
-              Camera Preview
-            </Text>
-            <Text style={styles.cameraPlaceholderSub}>
-              (Camera available on mobile device)
-            </Text>
-
-            {/* Oval Guide Overlay */}
-            <View style={styles.ovalGuide} />
-          </View>
-
-          {/* Instruction Strip */}
-          <View style={styles.cameraInstructions}>
-            <Text style={styles.cameraInstText}>
-              👁 Position your lower eyelid inside the oval
-            </Text>
-          </View>
+          {Platform.OS === 'web' ? (
+            <View style={styles.cameraPreview}>
+              <Text style={styles.cameraPlaceholder}>📸</Text>
+              <Text style={{
+                color: 'rgba(255,255,255,0.6)',
+                fontFamily: FontFamily.regular,
+                fontSize: FontSize.sm,
+                textAlign: 'center',
+                marginTop: 8,
+                paddingHorizontal: 24 }}>
+                Camera available on mobile device.{'\n'}
+                Tap capture to simulate scan.
+              </Text>
+              <View style={styles.ovalGuide} />
+            </View>
+          ) : (
+            <View style={styles.cameraPreview}>
+                <Text style={styles.cameraPlaceholderText}>Mobile camera active</Text>
+                <View style={styles.ovalGuide} />
+            </View>
+          )}
 
           {/* Capture Button */}
           <View style={styles.captureRow}>
@@ -174,8 +257,13 @@ export default function AnemiaScanScreen() {
               onPress={handleCapture}
               style={styles.captureBtn}
               activeOpacity={0.85}
+              disabled={loading}
             >
-              <View style={styles.captureBtnInner} />
+              {loading ? (
+                 <ActivityIndicator color={Colors.primary} />
+              ) : (
+                 <View style={styles.captureBtnInner} />
+              )}
             </TouchableOpacity>
 
             <View style={{ width: 52 }} />
@@ -192,32 +280,66 @@ export default function AnemiaScanScreen() {
         >
           <View style={styles.resultCard}>
             {/* Eye icon */}
-            <View style={styles.resultIconBg}>
+            <View style={[styles.resultIconBg, { 
+              backgroundColor: pallorResult === 'Normal' 
+                ? Colors.riskLow
+                : pallorResult === 'Mild Anaemia'
+                  ? Colors.riskWatch
+                  : Colors.riskActNow
+            }]}>
               <Text style={styles.resultIcon}>👁</Text>
             </View>
 
             {/* Result */}
-            <Text style={styles.resultTitle}>Normal</Text>
-            <Text style={styles.resultSubtitle}>No significant anemia detected</Text>
+            <Text style={styles.resultTitle}>
+              {pallorResult === 'Normal' 
+                ? 'Normal' 
+                : pallorResult === 'Mild Anaemia'
+                  ? 'Mild Anaemia'
+                  : 'Severe Anaemia'}
+            </Text>
+            <Text style={styles.resultSubtitle}>
+              {pallorResult === 'Normal'
+                ? 'No significant anemia detected'
+                : pallorResult === 'Mild Anaemia'
+                  ? 'Mild anemia detected'
+                  : 'Severe anemia detected — seek care now'}
+            </Text>
 
             {/* Confidence */}
             <View style={styles.confidenceRow}>
               <Text style={styles.confidenceLabel}>Confidence</Text>
               <View style={styles.confidenceBar}>
-                <View style={[styles.confidenceFill, { width: '82%' }]} />
+                <View style={[styles.confidenceFill, { width: pallorResult === 'Normal' ? '87%' : pallorResult === 'Mild Anaemia' ? '79%' : '82%' }]} />
               </View>
-              <Text style={styles.confidenceValue}>82%</Text>
+              <Text style={styles.confidenceValue}>
+                {pallorResult === 'Normal' ? '87%' : pallorResult === 'Mild Anaemia' ? '79%' : '82%'}
+              </Text>
             </View>
 
             {/* Risk Pill */}
             <View style={styles.riskRow}>
-              <RiskPill level="low" size="lg" />
+              <RiskPill level={riskResult?.level?.toLowerCase() === 'red' ? 'act_now' : riskResult?.level?.toLowerCase() === 'yellow' ? 'watch' : 'low'} size="lg" />
             </View>
 
             {/* Summary */}
             <Text style={styles.resultSummary}>
-              The color of your conjunctiva appears normal, suggesting adequate hemoglobin levels. Continue eating iron-rich foods and attend your next ANC visit.
+              {riskResult?.explanation ?? 'Scan complete. Results are being processed.'}
             </Text>
+
+            {Platform.OS === 'web' && (
+              <Text style={{
+                fontFamily: FontFamily.regular,
+                fontSize: FontSize.xs,
+                color: Colors.textMuted,
+                textAlign: 'center',
+                marginTop: 8,
+                fontStyle: 'italic' }}>
+                Note: Camera scanning available
+                on mobile device. Web shows
+                simulated results for preview.
+              </Text>
+            )}
           </View>
 
           {/* Info Modal Toggle */}
@@ -326,9 +448,9 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   stepNum: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',

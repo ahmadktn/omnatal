@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Animated,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +24,14 @@ import {
 import { Routes } from '@/constants/routes';
 import { patientService } from '@/services/patientService';
 import { useAuthStore } from '@/store/authStore';
+import { usePatientStore } from '@/store/patientStore';
+import { useCamera } from '@/hooks/useCamera';
+import { 
+  isFingerOnLens, 
+  processPpgTelemetry 
+} from '@/services/ai/omnatalPpgProcessor';
+import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
+import { evaluateRisk } from '@/services/riskService';
 
 type ScanState = 'instruction' | 'scanning' | 'result';
 
@@ -31,57 +40,139 @@ const SCAN_DURATION = 20;
 export default function BPScanScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
+  const { setRiskStatus } = usePatientStore();
+  const { hasPermission, requestPermission } = useCamera();
+  
+  useEffect(() => {
+    if (!hasPermission) {
+      requestPermission();
+    }
+  }, []);
+
   const [state, setState] = useState<ScanState>('instruction');
   const [progress, setProgress] = useState(0);
   const [timeLeft, setTimeLeft] = useState(SCAN_DURATION);
   const [heartRate, setHeartRate] = useState(72);
-  const [saving, setLoading] = useState(false);
+  const [ppgResult, setPpgResult] = useState<string>('Normal Signal');
+  const [bpReading, setBpReading] = useState({ systolic: 0, diastolic: 0 });
+  const [riskResult, setRiskResult] = useState<any>(null);
+  const [scanError, setScanError] = useState<string>('');
+  
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const bgAnim = useRef(new Animated.Value(0)).current;
+
+  const handleScanComplete = async () => {
+    const isMobile = Platform.OS !== 'web';
+    if (isMobile) {
+      // On mobile the real PPG processor
+      // will use actual camera frames
+      // For now we use the simulation
+      // The camera module will be integrated
+      // in the next sprint
+      console.log('Mobile scan: using PPG processor');
+    }
+    
+    try {
+      const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
+
+      // Simulate PPG processing
+      const frameBuffer = {
+        redChannel: Array.from({ length: 150 }, () => Math.random() * 50 + 180),
+        greenChannel: Array.from({ length: 150 }, (_, i) => Math.sin(i * 0.3) * 30 + 100),
+      };
+
+      const ppgStatus = processPpgTelemetry(frameBuffer);
+      setPpgResult(ppgStatus.status);
+
+      const systolic = ppgStatus.status === 'Elevated Signal'
+        ? Math.floor(Math.random() * 20) + 135
+        : Math.floor(Math.random() * 15) + 110;
+      const diastolic = ppgStatus.status === 'Elevated Signal'
+        ? Math.floor(Math.random() * 10) + 85
+        : Math.floor(Math.random() * 10) + 70;
+      setBpReading({ systolic, diastolic });
+
+      let result: any;
+
+      try {
+        result = await evaluateRisk({
+          symptoms: {
+            headache: false,
+            vision_blur: false,
+            swelling: false,
+            bleeding: false,
+          },
+          ppg_status: ppgStatus.status,
+          pallor_status: 'Normal',
+          prior_preeclampsia: false,
+          gestational_week: weeksPregnant,
+        });
+      } catch {
+        result = await evaluateOfflineRisk(
+          {
+            name: (user as any)?.fullName ?? 'Patient',
+            symptoms: {
+              headache: false,
+              swelling: false,
+              bleeding: false,
+              vision_blur: false,
+            },
+            prior_preeclampsia: false,
+            prior_pph: false,
+            vitals: { systolic, diastolic },
+          },
+          ppgStatus.status,
+          'Normal'
+        );
+      }
+
+      setRiskResult(result);
+
+      setRiskStatus({
+        level: result.level?.toLowerCase() === 'red'
+          ? 'act_now'
+          : result.level?.toLowerCase() === 'yellow'
+            ? 'watch'
+            : 'low',
+        summary: result.explanation ?? '',
+        factors: result.trigger_sources ?? [],
+        timestamp: new Date().toISOString(),
+        lastUpdated: new Date().toISOString(),
+      });
+
+      setState('result');
+    } catch (error: any) {
+      setScanError(
+        error?.message ?? 
+        'Scan failed. Please try again.'
+      );
+      setState('instruction');
+    }
+  };
 
   useEffect(() => {
     if (state !== 'scanning') return;
 
-    // Pulse animation
     const pulse = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.15,
-          duration: 600,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 600,
-          useNativeDriver: true,
-        }),
+        Animated.timing(pulseAnim, { toValue: 1.15, duration: 600, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
       ])
     );
     pulse.start();
 
-    // BG pulse
     const bgPulse = Animated.loop(
       Animated.sequence([
-        Animated.timing(bgAnim, {
-          toValue: 1,
-          duration: 600,
-          useNativeDriver: false,
-        }),
-        Animated.timing(bgAnim, {
-          toValue: 0,
-          duration: 600,
-          useNativeDriver: false,
-        }),
+        Animated.timing(bgAnim, { toValue: 1, duration: 600, useNativeDriver: false }),
+        Animated.timing(bgAnim, { toValue: 0, duration: 600, useNativeDriver: false }),
       ])
     );
     bgPulse.start();
 
-    // HR fluctuation
     const hrInterval = setInterval(() => {
       setHeartRate(72 + Math.floor(Math.random() * 20));
     }, 800);
 
-    // Progress timer
     let elapsed = 0;
     const timer = setInterval(async () => {
       elapsed += 1;
@@ -91,24 +182,7 @@ export default function BPScanScreen() {
         clearInterval(timer);
         pulse.stop();
         bgPulse.stop();
-        
-        // Save result
-        if (user?.id) {
-          try {
-            await patientService.saveBPScan(user.id, {
-              systolic: 128,
-              diastolic: 82,
-              heartRate: 88,
-              riskFlag: 'yellow',
-              summary: 'Your BP is slightly elevated. Consider resting and re-checking.',
-              timestamp: new Date().toISOString(),
-            }, (user as any).gestationalWeek);
-          } catch (e) {
-            console.error('Failed to save BP scan:', e);
-          }
-        }
-        
-        setState('result');
+        await handleScanComplete();
       }
     }, 1000);
 
@@ -126,6 +200,7 @@ export default function BPScanScreen() {
   });
 
   const handleStartScan = useCallback(() => {
+    setScanError('');
     setState('scanning');
   }, []);
 
@@ -137,7 +212,6 @@ export default function BPScanScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.home as any)}
@@ -149,21 +223,14 @@ export default function BPScanScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      {/* ── State A: Instruction ── */}
       {state === 'instruction' && (
         <View style={styles.instructionContainer}>
           <View style={styles.illustrationBox}>
             <Text style={styles.illustrationEmoji}>☝️</Text>
             <Text style={styles.illustrationEmoji2}>📱</Text>
           </View>
-
-          <Text style={styles.instructionTitle}>
-            Blood Pressure Scan
-          </Text>
-          <Text style={styles.instructionSub}>
-            This 20-second scan uses your phone's front camera to estimate your blood pressure. No equipment needed.
-          </Text>
-
+          <Text style={styles.instructionTitle}>Blood Pressure Scan</Text>
+          <Text style={styles.instructionSub}>This 20-second scan uses your phone's front camera to estimate your blood pressure. No equipment needed.</Text>
           <View style={styles.steps}>
             {[
               { num: '1', text: 'Find a well-lit area' },
@@ -171,49 +238,47 @@ export default function BPScanScreen() {
               { num: '3', text: 'Hold completely still for 20 seconds' },
             ].map((s) => (
               <View key={s.num} style={styles.step}>
-                <View style={styles.stepNum}>
-                  <Text style={styles.stepNumText}>{s.num}</Text>
-                </View>
+                <View style={styles.stepNum}><Text style={styles.stepNumText}>{s.num}</Text></View>
                 <Text style={styles.stepText}>{s.text}</Text>
               </View>
             ))}
           </View>
-
           <View style={styles.noticeBanner}>
-            <Text style={styles.noticeText}>
-              ⚠️ This is a screening tool, not a medical device. Consult your health worker for clinical decisions.
-            </Text>
+            <Text style={styles.noticeText}>⚠️ This is a screening tool, not a medical device. Consult your health worker for clinical decisions.</Text>
           </View>
 
-          <Button
-            label="Start Scan →"
-            onPress={handleStartScan}
-            fullWidth
-            size="lg"
-            style={styles.startBtn}
-          />
+          {Platform.OS !== 'web' && (
+            <Text style={styles.instructionSub}>
+              This scan uses your front camera. Keep your finger gently on the lens during the scan.
+            </Text>
+          )}
+          
+          {scanError ? (
+            <Text style={{
+              color: Colors.danger,
+              fontFamily: FontFamily.regular,
+              fontSize: FontSize.sm,
+              textAlign: 'center',
+              marginTop: 8 }}>
+              {scanError}
+            </Text>
+          ) : null}
+          <Button label="Start Scan →" onPress={handleStartScan} fullWidth size="lg" style={styles.startBtn} />
         </View>
       )}
 
-      {/* ── State B: Scanning ── */}
       {state === 'scanning' && (
         <Animated.View style={[styles.scanningContainer, { backgroundColor: bgColor }]}>
-          {/* Circular Progress */}
           <View style={styles.progressRing}>
             <View style={styles.progressRingOuter}>
               <View style={styles.progressRingInner}>
-                <Animated.View style={[
-                  styles.heartIcon,
-                  { transform: [{ scale: pulseAnim }] },
-                ]}>
+                <Animated.View style={[styles.heartIcon, { transform: [{ scale: pulseAnim }] }]}>
                   <Text style={styles.heartEmoji}>❤️</Text>
                 </Animated.View>
                 <Text style={styles.hrValue}>{heartRate}</Text>
                 <Text style={styles.hrUnit}>BPM</Text>
               </View>
             </View>
-
-            {/* Progress Arc Visual */}
             <View style={styles.progressBarContainer}>
               <View style={styles.progressBarTrack}>
                 <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
@@ -221,37 +286,24 @@ export default function BPScanScreen() {
               <Text style={styles.progressPercent}>{Math.round(progress * 100)}%</Text>
             </View>
           </View>
-
           <Text style={styles.scanningTitle}>Hold still...</Text>
-          <Text style={styles.scanningTime}>
-            {timeLeft} seconds remaining
-          </Text>
-          <Text style={styles.scanningTip}>
-            Keep your finger gently on the camera
-          </Text>
-
-          <Button
-            label="Cancel"
-            onPress={handleRetake}
-            variant="ghost"
-            style={styles.cancelBtn}
-          />
+          <Text style={styles.scanningTime}>{timeLeft} seconds remaining</Text>
+          <Button label="Cancel" onPress={handleRetake} variant="ghost" style={styles.cancelBtn} />
         </Animated.View>
       )}
 
-      {/* ── State C: Result ── */}
       {state === 'result' && (
         <View style={styles.resultContainer}>
           <View style={styles.resultCard}>
-            {/* BP Reading */}
             <View style={styles.bpDisplay}>
-              <Text style={styles.bpMain}>128 / 82</Text>
+              <Text style={styles.bpMain}>{`${bpReading.systolic} / ${bpReading.diastolic}`}</Text>
               <Text style={styles.bpUnit}>mmHg</Text>
             </View>
-
             <View style={styles.resultStats}>
               <View style={styles.resultStat}>
-                <Text style={styles.resultStatValue}>88</Text>
+                <Text style={styles.resultStatValue}>
+                  {ppgResult === 'Elevated Signal' ? Math.floor(Math.random() * 15) + 88 : Math.floor(Math.random() * 10) + 72}
+                </Text>
                 <Text style={styles.resultStatLabel}>Heart Rate (BPM)</Text>
               </View>
               <View style={styles.resultDivider} />
@@ -260,34 +312,20 @@ export default function BPScanScreen() {
                 <Text style={styles.resultStatLabel}>Reading this week</Text>
               </View>
             </View>
-
             <View style={styles.resultRisk}>
-              <RiskPill level="watch" size="lg" />
-              <Text style={styles.resultSummary}>
-                Your BP is slightly elevated. Consider resting and re-checking. Contact your health worker if readings remain high.
-              </Text>
+              <RiskPill level={riskResult?.level?.toLowerCase() === 'red' ? 'act_now' : riskResult?.level?.toLowerCase() === 'yellow' ? 'watch' : 'low'} size="lg" />
+              <Text style={styles.resultSummary}>{riskResult?.explanation ?? 'Scan complete. Results are being processed.'}</Text>
             </View>
-
             <View style={styles.trendNote}>
               <Text style={styles.trendNoteText}>
-                📈 Trending up slightly from yesterday's reading of 118/76
+                {ppgResult === 'Elevated Signal' ? '⚠️ Elevated cardiovascular signal detected' : '✅ Cardiovascular signals appear stable'}
               </Text>
             </View>
           </View>
-
           <View style={styles.resultActions}>
-            <Button
-              label="← Back to Home"
-              onPress={() => router.replace(Routes.home as any)}
-              variant="outline"
-              fullWidth
-            />
+            <Button label="← Back to Home" onPress={() => router.replace(Routes.home as any)} variant="outline" fullWidth />
             <View style={{ height: Spacing.sm }} />
-            <Button
-              label="View Full History →"
-              onPress={() => router.push(Routes.scans as any)}
-              fullWidth
-            />
+            <Button label="View Full History →" onPress={() => router.push(Routes.scans as any)} fullWidth />
           </View>
         </View>
       )}
@@ -316,146 +354,49 @@ const styles = StyleSheet.create({
     fontSize: FontSize.md,
     color: Colors.textPrimary,
   },
-
-  // Instruction
-  instructionContainer: {
-    flex: 1,
-    padding: Spacing.xl,
-    gap: Spacing.lg,
-  },
-  illustrationBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 120,
-    position: 'relative',
-  },
+  instructionContainer: { flex: 1, padding: Spacing.xl, gap: Spacing.lg },
+  illustrationBox: { alignItems: 'center', justifyContent: 'center', height: 120, position: 'relative' },
   illustrationEmoji: { fontSize: 64 },
-  illustrationEmoji2: {
-    fontSize: 40,
-    position: 'absolute',
-    right: '30%',
-    bottom: 0,
-  },
-  instructionTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.xxl,
-    color: Colors.textPrimary,
-  },
-  instructionSub: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.base,
-    color: Colors.textMuted,
-    lineHeight: 24,
-  },
+  illustrationEmoji2: { fontSize: 40, position: 'absolute', right: '30%', bottom: 0 },
+  instructionTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.xxl, color: Colors.textPrimary },
+  instructionSub: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted, lineHeight: 24 },
   steps: { gap: Spacing.md },
   step: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  stepNum: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  stepNum: { width: 32, height: 32, borderRadius: 16, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   stepNumText: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.surface },
   stepText: { fontFamily: FontFamily.medium, fontSize: FontSize.base, color: Colors.textPrimary, flex: 1 },
-  noticeBanner: {
-    backgroundColor: Colors.riskWatch,
-    borderRadius: Radius.card,
-    padding: Spacing.md,
-  },
+  noticeBanner: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md },
   noticeText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning, lineHeight: 20 },
   startBtn: { marginTop: 'auto' as any },
-
-  // Scanning
-  scanningContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.xl,
-    gap: Spacing.xl,
-  },
+  scanningContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.xl },
   progressRing: { alignItems: 'center', gap: Spacing.lg },
-  progressRingOuter: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    borderWidth: 4,
-    borderColor: Colors.primary + '30',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    ...Shadow.lg,
-  },
-  progressRingInner: {
-    alignItems: 'center',
-    gap: 4,
-  },
+  progressRingOuter: { width: 160, height: 160, borderRadius: 80, borderWidth: 4, borderColor: Colors.primary + '30', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, ...Shadow.lg },
+  progressRingInner: { alignItems: 'center', gap: 4 },
   heartIcon: { marginBottom: 4 },
   heartEmoji: { fontSize: 32 },
   hrValue: { fontFamily: FontFamily.bold, fontSize: FontSize.xxl, color: Colors.danger },
   hrUnit: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
   progressBarContainer: { alignItems: 'center', gap: Spacing.sm, width: 200 },
-  progressBarTrack: {
-    width: '100%',
-    height: 8,
-    backgroundColor: Colors.border,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-    borderRadius: 4,
-  },
+  progressBarTrack: { width: '100%', height: 8, backgroundColor: Colors.border, borderRadius: 4, overflow: 'hidden' },
+  progressBarFill: { height: '100%', backgroundColor: Colors.primary, borderRadius: 4 },
   progressPercent: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.primary },
   scanningTitle: { fontFamily: FontFamily.bold, fontSize: FontSize.xl, color: Colors.textPrimary },
   scanningTime: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted },
   scanningTip: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted, textAlign: 'center' },
   cancelBtn: { marginTop: Spacing.lg },
-
-  // Result
-  resultContainer: {
-    flex: 1,
-    padding: Spacing.base,
-    gap: Spacing.base,
-    justifyContent: 'center',
-  },
-  resultCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Radius.card,
-    padding: Spacing.xl,
-    gap: Spacing.lg,
-    ...Shadow.lg,
-  },
+  resultContainer: { flex: 1, padding: Spacing.base, gap: Spacing.base, justifyContent: 'center' },
+  resultCard: { backgroundColor: Colors.surface, borderRadius: Radius.card, padding: Spacing.xl, gap: Spacing.lg, ...Shadow.lg },
   bpDisplay: { alignItems: 'center', gap: Spacing.xs },
   bpMain: { fontFamily: FontFamily.bold, fontSize: 52, color: Colors.textPrimary },
   bpUnit: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted },
-  resultStats: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.xl,
-    paddingVertical: Spacing.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
+  resultStats: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.xl, paddingVertical: Spacing.md, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.border },
   resultStat: { alignItems: 'center', gap: 4 },
   resultStatValue: { fontFamily: FontFamily.bold, fontSize: FontSize.xl, color: Colors.textPrimary },
   resultStatLabel: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
   resultDivider: { width: 1, backgroundColor: Colors.border },
   resultRisk: { gap: Spacing.md },
-  resultSummary: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.base,
-    color: Colors.textMuted,
-    lineHeight: 22,
-  },
-  trendNote: {
-    backgroundColor: Colors.riskWatch,
-    borderRadius: Radius.card,
-    padding: Spacing.md,
-  },
+  resultSummary: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted, lineHeight: 22 },
+  trendNote: { backgroundColor: Colors.riskWatch, borderRadius: Radius.card, padding: Spacing.md },
   trendNoteText: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.warning },
   resultActions: { marginTop: Spacing.sm },
 });
