@@ -1,4 +1,5 @@
 // omnatalAiEngine.ts - UPDATED WITH HYPERTENSION LOGIC
+import { triggerEmergencyAlert } from './omnatalAlertService';
 
 interface PatientData {
   name: string;
@@ -10,8 +11,8 @@ interface PatientData {
   };
   prior_preeclampsia: boolean;
   prior_pph: boolean;
-
-  vitals: { systolic: number; diastolic: number };
+ 
+  vitals: { systolic: number; diastolic: number }; 
 }
 
 export async function evaluateOfflineRisk(data: PatientData, ppgStatus: string, pallorStatus: string) {
@@ -52,7 +53,7 @@ export async function evaluateOfflineRisk(data: PatientData, ppgStatus: string, 
     };
 
     // --- DAY 6 INTEGRATION ---
-    console.warn('Emergency alert triggered:', explanation);
+    await triggerEmergencyAlert(data.name, explanation); 
   }
 
   return { level, explanation, actionCard };
