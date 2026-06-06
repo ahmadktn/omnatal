@@ -29,6 +29,12 @@
       "expo-secure-store",
       "expo-sqlite",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "8933ae1d-35cc-47b4-bc37-030c641f5ff5"
+      }
+    }
   }
 }
