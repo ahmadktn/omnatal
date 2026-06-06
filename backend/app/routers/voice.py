@@ -52,7 +52,7 @@ async def connect_voice(current_user: User = Depends(get_current_user)):
             json={"agent_id": settings.AETHEX_AGENT_ID}
         )
         
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise HTTPException(
                 status_code=response.status_code,
                 detail=f"Failed to connect to Aethex: {response.text}"
@@ -80,7 +80,7 @@ async def send_offer(offer: OfferRequest, current_user: User = Depends(get_curre
             }
         )
         
-        if response.status_code != 200:
+        if response.status_code not in (200, 201):
             raise HTTPException(
                 status_code=response.status_code,
                 detail=f"Failed to send offer to Aethex: {response.text}"
