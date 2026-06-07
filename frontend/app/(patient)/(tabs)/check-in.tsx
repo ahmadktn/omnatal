@@ -6,6 +6,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
   Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -76,7 +77,11 @@ export default function CheckInScreen() {
         title="Daily Check-in"
         showBack={false}
       />
-      <View style={styles.content}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={styles.heading}>How do you want to{'\n'}check in today?</Text>
         <Text style={styles.sub}>
           Amara will ask about how you're feeling and flag any concerns
@@ -106,14 +111,15 @@ export default function CheckInScreen() {
             Check-ins take about 2–3 minutes. Your responses are used to update your risk score.
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  content: { flex: 1, padding: Spacing.xl, gap: Spacing.xxl, justifyContent: 'center' },
+  scroll: { flex: 1 },
+  content: { padding: Spacing.xl, gap: Spacing.lg, paddingBottom: Spacing.xxxl },
   heading: {
     fontFamily: FontFamily.display,
     fontSize: FontSize.display,

@@ -13,7 +13,7 @@ const BASE_URL = 'https://omnatal-backend.cosmologictech.com.ng/api/v1';
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },

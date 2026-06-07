@@ -23,8 +23,10 @@ import {
   loginUser,
   saveToken,
   saveRefreshToken,
+  getMe,
 } from '@/services/authService';
 import { moderateScale, responsivePadding } from '@/constants/responsive';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -67,18 +69,29 @@ export default function LoginScreen() {
         password
       );
 
+      // Pre-save the token so that getMe() requests will automatically attach it via interceptors
+      if (Platform.OS === 'web') {
+        localStorage.setItem('omnatal_token', result.access_token);
+      } else {
+        const SecureStore = await import('expo-secure-store');
+        await SecureStore.setItemAsync('omnatal_token', result.access_token);
+      }
+
+      // Fetch the actual user profile
+      const userProfile = await getMe();
+
       saveToken(result.access_token);
       saveRefreshToken(result.refresh_token);
 
       await setAuth(result.access_token, {
         id: result.user_id,
-        fullName: 'User',
-        phoneNumber: `+234${phone}`,
+        fullName: userProfile.fullName || 'User',
+        phoneNumber: userProfile.phoneNumber || `+234${phone}`,
         role: result.role as any,
-        age: 0,
-        weeksPregnant: 0,
-        previousPregnancies: 0,
-        previousDeliveries: 0,
+        age: userProfile.age || 0,
+        weeksPregnant: userProfile.gestationalWeek || 0,
+        previousPregnancies: userProfile.gravida || 0,
+        previousDeliveries: userProfile.parity || 0,
         hadHeavyBleeding: false,
         hadHighBP: false,
         checkInPreference: 'voice',
@@ -92,7 +105,7 @@ export default function LoginScreen() {
       if (result.role === 'chw') {
         router.replace('/(chw)');
       } else {
-        router.replace('/(patient)/home');
+        router.replace('/(patient)');
       }
     } catch (error: any) {
       setLoginError(
@@ -123,7 +136,7 @@ export default function LoginScreen() {
         style={styles.backBtn}
         activeOpacity={0.7}
       >
-        <Text style={styles.backText}>←</Text>
+        <ArrowLeft size={24} color={Colors.primary} />
       </TouchableOpacity>
 
       <Text style={[styles.heading, { fontStyle: 'italic' }]}>
@@ -179,7 +192,11 @@ export default function LoginScreen() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeIcon}
             >
-              <Text style={{ fontSize: 20 }}>{showPassword ? '👁️' : '👁‍🗨'}</Text>
+              {showPassword ? (
+                <Eye size={20} color={Colors.textMuted} />
+              ) : (
+                <EyeOff size={20} color={Colors.textMuted} />
+              )}
             </TouchableOpacity>
           </View>
           

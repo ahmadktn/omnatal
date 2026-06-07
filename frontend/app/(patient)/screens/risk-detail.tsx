@@ -302,7 +302,7 @@ export default function RiskDetailScreen() {
                 </View>
               );
             })}
-            {timelineEvents.filter(e => e.type === 'risk_change').length === 0 && (
+            {mappedHistory.length === 0 && (
               <Text style={{ color: Colors.textMuted }}>No history recorded.</Text>
             )}
           </View>

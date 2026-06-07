@@ -15,6 +15,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { Colors, FontFamily, FontSize, Spacing, Radius, Shadow } from '@/constants/theme';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import { ArrowLeft } from 'lucide-react-native';
 
 export default function VerifyOTPScreen() {
   const router = useRouter();
@@ -72,7 +73,7 @@ export default function VerifyOTPScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           >
-            <Text style={styles.backIcon}>←</Text>
+            <ArrowLeft size={24} color={Colors.primary} />
           </TouchableOpacity>
           <Text style={styles.title}>Verify Phone</Text>
           <Text style={styles.subtitle}>

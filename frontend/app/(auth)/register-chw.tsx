@@ -26,6 +26,7 @@ import {
 } from '@/services/authService';
 import { useAuthStore } from '@/store/authStore';
 import { moderateScale, responsivePadding } from '@/constants/responsive';
+import { ArrowLeft } from 'lucide-react-native';
 
 export default function RegisterCHWScreen() {
   const router = useRouter();
@@ -105,7 +106,7 @@ export default function RegisterCHWScreen() {
           onPress={() => router.replace('/role-select')}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <ArrowLeft size={24} color={Colors.secondary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Health Worker Registration</Text>
         <View style={{ width: 40 }} />

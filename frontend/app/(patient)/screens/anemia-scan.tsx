@@ -28,7 +28,8 @@ import { Routes } from '@/constants/routes';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
-import { saveAnemiaScan, saveRiskStatus } from '@/db/patientDb';
+import { saveRiskStatus } from '@/db/patientDb';
+import { patientService } from '@/services/patientService';
 import { generateLocalId } from '@/utils/local-id';
 import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
 import { evaluateRisk } from '@/services/riskService';
@@ -91,18 +92,15 @@ export default function AnemiaScanScreen() {
 
       setPallorResult(pallor);
 
-      // 1. Save Anemia Scan locally
-      const scanLocalId = generateLocalId();
-      await saveAnemiaScan(user.id, {
-        localId: scanLocalId,
+      // 1. Save Anemia Scan (Sync-enabled)
+      await patientService.saveAnemiaScan(user.id, {
         patientId: user.id,
         level: pallor.toLowerCase().replace(' ', '_') as any,
         confidence: 0.85,
         riskFlag: pallor === 'Normal' ? 'green' : pallor === 'Mild Anaemia' ? 'yellow' : 'red',
         summary: `Pallor Scan: ${pallor}`,
         timestamp: new Date().toISOString(),
-        synced: false,
-      });
+      }, weeksPregnant);
 
       let result: any;
       try {
@@ -143,7 +141,7 @@ export default function AnemiaScanScreen() {
         level: result.level?.toLowerCase(),
         summary: result.explanation,
         factors: result.trigger_sources || [],
-        action_card: result.action_card,
+        action_card: result.actionCard || result.action_card, // Handle both camel and snake
         trigger_sources: result.trigger_sources || [],
         monitors: result.monitors,
         timestamp: new Date().toISOString(),
@@ -164,6 +162,9 @@ export default function AnemiaScanScreen() {
         timestamp: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });
+
+      // 4. Reload timeline/history in store
+      await patientService.loadLocalData(user.id);
 
       setTimeout(() => {
         setLoading(false);

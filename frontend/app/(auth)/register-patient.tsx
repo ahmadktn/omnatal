@@ -33,6 +33,7 @@ import {
   moderateScale, 
   responsivePadding,
 } from '@/constants/responsive';
+import { ArrowLeft } from 'lucide-react-native';
 
 const TOTAL_STEPS = 4;
 
@@ -214,7 +215,7 @@ export default function RegisterPatientScreen() {
         },
       });
 
-      router.replace('/(patient)/home');
+      router.replace('/(patient)');
     } catch (error: any) {
       setSubmitError(
         error?.response?.data?.detail ?? error?.message ??
@@ -238,7 +239,7 @@ export default function RegisterPatientScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Text style={styles.backText}>←</Text>
+          <ArrowLeft size={24} color={Colors.primary} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.stepLabel}>Step {step} of {TOTAL_STEPS}</Text>

@@ -25,6 +25,7 @@ import { Routes } from '@/constants/routes';
 import { useAuthStore } from '@/store/authStore';
 import { getProfile } from '@/services/patientService';
 import { getLatestRisk } from '@/services/riskService';
+import * as patientDb from '@/db/patientDb';
 
 const DataRow = memo(({ label, value }: { label: string; value: string }) => (
   <View style={styles.dataRow}>
@@ -39,6 +40,9 @@ export default function HealthCardScreen() {
   
   const [profile, setProfile] = useState<any>(null);
   const [riskData, setRiskData] = useState<any>(null);
+  const [latestBP, setLatestBP] = useState<any>(null);
+  const [latestAnemia, setLatestAnemia] = useState<any>(null);
+  const [latestCheckIn, setLatestCheckIn] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   const mapLevel = (level: string) => {
@@ -49,13 +53,20 @@ export default function HealthCardScreen() {
 
   useEffect(() => {
     const load = async () => {
+      if (!user?.id) return;
       try {
-        const [p, r] = await Promise.all([
-          getProfile(),
+        const [p, r, bp, anemia, ci] = await Promise.all([
+          getProfile(user.id),
           getLatestRisk(),
+          patientDb.getBPHistory(user.id, 1),
+          patientDb.getAnemiaHistory(user.id, 1),
+          patientDb.getCheckIns(user.id, 1),
         ]);
         setProfile(p);
         setRiskData(r);
+        setLatestBP(bp[0] || null);
+        setLatestAnemia(anemia[0] || null);
+        setLatestCheckIn(ci[0] || null);
       } catch {
         // Fall back to auth store data
       } finally {
@@ -63,7 +74,7 @@ export default function HealthCardScreen() {
       }
     };
     load();
-  }, []);
+  }, [user]);
 
   if (loading) return (
     <View style={{ flex: 1,

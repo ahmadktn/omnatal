@@ -40,7 +40,6 @@ export const evaluateRisk = async (
   );
   return response.data;
 };
-
 export const getLatestRisk = async (): Promise<any> => {
   const user = useAuthStore.getState().user;
   const patientId = user?.id;
@@ -49,15 +48,25 @@ export const getLatestRisk = async (): Promise<any> => {
     const response = await api.get('/risk/latest');
     const data = response.data;
     if (data && patientId) {
-      // Background save to local DB
-      saveRiskStatus(patientId, {
+      // Standardize data for local cache
+      const riskEvent = {
         ...data,
+        id: data.id || generateLocalId(),
+        level: data.level,
+        summary: data.explanation,
+        factors: data.trigger_sources || [],
+        action_card: data.action_card,
+        trigger_sources: data.trigger_sources || [],
         timestamp: data.created_at || new Date().toISOString(),
         last_updated: data.created_at || new Date().toISOString(),
-      }).catch(console.error);
+      };
+
+      // Background save to local DB
+      saveRiskStatus(patientId, riskEvent).catch(console.error);
     }
     return data;
   } catch (error) {
+
     console.warn('getLatestRisk API failed, falling back to local DB');
     if (patientId) {
       const cached = await getCachedRiskStatus(patientId);

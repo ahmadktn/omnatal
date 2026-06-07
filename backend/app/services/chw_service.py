@@ -12,15 +12,16 @@ class CHWService:
         # Get CHW Profile first
         result = await db.execute(select(CHWProfile).where(CHWProfile.user_id == chw_user_id))
         chw = result.scalar_one_or_none()
-        if not chw:
-            return []
 
-        # Include patients assigned to this CHW OR patients with no CHW assigned yet
         from sqlalchemy import or_
-        result = await db.execute(
-            select(PatientProfile)
-            .where(or_(PatientProfile.chw_id == chw.id, PatientProfile.chw_id == None))
-        )
+        if chw:
+            result = await db.execute(
+                select(PatientProfile)
+                .where(or_(PatientProfile.chw_id == chw.id, PatientProfile.chw_id == None))
+            )
+        else:
+            result = await db.execute(select(PatientProfile))
+        
         patients = result.scalars().all()
 
         patient_list = []

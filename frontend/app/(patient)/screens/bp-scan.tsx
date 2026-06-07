@@ -27,7 +27,7 @@ import { patientService } from '@/services/patientService';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
-import { saveBPScan, saveRiskStatus } from '@/db/patientDb';
+import { saveRiskStatus } from '@/db/patientDb';
 import { generateLocalId } from '@/utils/local-id';
 import { manipulateAsync } from 'expo-image-manipulator';
 import { getAverageRGB } from '@/services/ai/omnatalAnemiaProcessor';
@@ -102,10 +102,8 @@ export default function BPScanScreen() {
       const diastolic = ppgStatus.status === 'Elevated Signal' ? 90 : 75;
       setBpReading({ systolic, diastolic });
 
-      // 1. Save BP Scan locally
-      const scanLocalId = generateLocalId();
-      await saveBPScan(user.id, {
-        localId: scanLocalId,
+      // 1. Save BP Scan (Sync-enabled)
+      await patientService.saveBPScan(user.id, {
         patientId: user.id,
         systolic,
         diastolic,
@@ -113,8 +111,7 @@ export default function BPScanScreen() {
         riskFlag: ppgStatus.status === 'Elevated Signal' ? 'yellow' : 'green',
         summary: `PPG Scan: ${ppgStatus.status}`,
         timestamp: new Date().toISOString(),
-        synced: false,
-      });
+      }, weeksPregnant);
 
       let result: any;
       try {
@@ -156,7 +153,7 @@ export default function BPScanScreen() {
         level: result.level?.toLowerCase(),
         summary: result.explanation,
         factors: result.trigger_sources || [],
-        action_card: result.action_card,
+        action_card: result.actionCard || result.action_card, // Handle both camel and snake
         trigger_sources: result.trigger_sources || [],
         monitors: result.monitors,
         timestamp: new Date().toISOString(),
@@ -177,6 +174,9 @@ export default function BPScanScreen() {
         timestamp: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });
+
+      // 4. Reload timeline/history in store
+      await patientService.loadLocalData(user.id);
 
       setState('result');
     } catch (error: any) {

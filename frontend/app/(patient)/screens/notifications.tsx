@@ -19,14 +19,8 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { getLatestRisk } from '@/services/riskService';
-
-const NOTIFICATIONS = [
-  { id: '1', type: 'alert', icon: '⚠️', title: 'Risk Level Updated', message: 'Your risk level changed to WATCH. Check your risk detail for advice.', time: '2 hours ago', read: false, route: Routes.riskDetail },
-  { id: '2', type: 'reminder', icon: '⏰', title: 'Daily Check-in Due', message: "It's time for your daily check-in with Amara.", time: '3 hours ago', read: false, route: Routes.checkIn },
-  { id: '3', type: 'result', icon: '💓', title: 'BP Scan Result Ready', message: 'Your latest BP reading is 128/82 mmHg. Tap to view details.', time: 'Today, 9:14 AM', read: true, route: Routes.bpScan },
-  { id: '4', type: 'reminder', icon: '🏥', title: 'ANC Visit Reminder', message: 'Your next ANC visit is on Friday, 13 June. Prepare your Health Card.', time: 'Yesterday', read: true, route: Routes.healthCard },
-  { id: '5', type: 'result', icon: '👁', title: 'Anemia Scan Result', message: 'Your anemia scan shows Normal results. No action needed.', time: '2 days ago', read: true, route: Routes.anemiaScan },
-];
+import { getBPHistory, getAnemiaHistory } from '@/db/patientDb';
+import { useAuthStore } from '@/store/authStore';
 
 const TABS = ['All', 'Alerts', 'Reminders'];
 
@@ -34,6 +28,8 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('All');
   const [liveNotifs, setLiveNotifs] = useState<any[]>([]);
+  const [historyNotifs, setHistoryNotifs] = useState<any[]>([]);
+  const { user } = useAuthStore();
 
   useEffect(() => {
     const checkRisk = async () => {
@@ -57,11 +53,30 @@ export default function NotificationsScreen() {
         }
       } catch {}
     };
+
+    const loadHistory = async () => {
+      if (!user) return;
+      try {
+        const bp = await getBPHistory(user.id, 5);
+        const anemia = await getAnemiaHistory(user.id, 5);
+        const notifs: any[] = [];
+        bp.forEach((b: any) => {
+          notifs.push({ id: `bp_${b.timestamp}`, type: 'result', icon: '💓', title: 'BP Scan Result Ready', message: `Your latest BP reading is ${b.systolic}/${b.diastolic} mmHg.`, time: new Date(b.timestamp).toLocaleString(), read: true, route: Routes.bpScan });
+        });
+        anemia.forEach((a: any) => {
+          notifs.push({ id: `anemia_${a.timestamp}`, type: 'result', icon: '👁', title: 'Anemia Scan Result', message: `Your anemia scan shows ${a.level} results.`, time: new Date(a.timestamp).toLocaleString(), read: true, route: Routes.anemiaScan });
+        });
+        notifs.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+        setHistoryNotifs(notifs);
+      } catch {}
+    };
+
     checkRisk();
-  }, []);
+    loadHistory();
+  }, [user]);
 
   const filtered = useMemo(() => {
-    const all = [...liveNotifs, ...NOTIFICATIONS];
+    const all = [...liveNotifs, ...historyNotifs];
     return all.filter(n => {
       if (activeTab === 'All') return true;
       if (activeTab === 'Alerts') return n.type === 'alert' || n.type === 'result';

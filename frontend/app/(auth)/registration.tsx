@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Colors, FontFamily, FontSize, Spacing, Radius, Shadow } from '@/constants/theme';
 import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
+import { ArrowLeft } from 'lucide-react-native';
 
 const STEPS = [
   { id: 1, label: 'Personal', title: 'Personal Information' },
@@ -187,7 +188,7 @@ export default function RegistrationScreen() {
             disabled={currentStep === 1}
             style={[styles.backBtn, currentStep === 1 && styles.backBtnDisabled]}
           >
-            <Text style={styles.backIcon}>←</Text>
+            <ArrowLeft size={24} color={Colors.primary} />
           </TouchableOpacity>
           <Text style={styles.title}>{STEPS[currentStep - 1].title}</Text>
           <Text style={styles.stepIndicator}>

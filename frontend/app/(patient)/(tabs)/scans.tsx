@@ -23,11 +23,16 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { getRiskHistory } from '@/services/riskService';
+import { getBPHistory, getAnemiaHistory } from '@/db/patientDb';
+import { useAuthStore } from '@/store/authStore';
 
 export default function ScansScreen() {
   const router = useRouter();
   const [scanHistory, setScanHistory] = useState<any[]>([]);
+  const [latestBp, setLatestBp] = useState<any>(null);
+  const [latestAnemia, setLatestAnemia] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const { user } = useAuthStore();
 
   useEffect(() => {
     const load = async () => {
@@ -37,6 +42,13 @@ export default function ScansScreen() {
           ? history 
           : [];
         setScanHistory(data.slice(0, 10));
+
+        if (user) {
+          const bpScans = await getBPHistory(user.id, 1);
+          if (bpScans.length > 0) setLatestBp(bpScans[0]);
+          const anemiaScans = await getAnemiaHistory(user.id, 1);
+          if (anemiaScans.length > 0) setLatestAnemia(anemiaScans[0]);
+        }
       } catch {
         setScanHistory([]);
       } finally {
@@ -44,7 +56,7 @@ export default function ScansScreen() {
       }
     };
     load();
-  }, []);
+  }, [user]);
 
   return (
     <View style={styles.container}>
@@ -69,11 +81,11 @@ export default function ScansScreen() {
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Blood Pressure Scan</Text>
             <Text style={styles.scanSub}>20-second fingertip scan</Text>
-            <RiskPill level="watch" size="sm" />
+            <RiskPill level={latestBp ? latestBp.riskFlag : "low"} size="sm" />
           </View>
           <View style={styles.scanMeta}>
-            <Text style={styles.scanValue}>128/82</Text>
-            <Text style={styles.scanDate}>Today</Text>
+            <Text style={styles.scanValue}>{latestBp ? `${latestBp.systolic}/${latestBp.diastolic}` : '--/--'}</Text>
+            <Text style={styles.scanDate}>{latestBp ? new Date(latestBp.timestamp).toLocaleDateString() : 'No scans'}</Text>
             <Text style={styles.arrow}>›</Text>
           </View>
         </TouchableOpacity>
@@ -90,11 +102,11 @@ export default function ScansScreen() {
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Anemia Scan</Text>
             <Text style={styles.scanSub}>Eyelid photo analysis</Text>
-            <RiskPill level="low" size="sm" />
+            <RiskPill level={latestAnemia ? latestAnemia.riskFlag : "low"} size="sm" />
           </View>
           <View style={styles.scanMeta}>
-            <Text style={styles.scanValue}>Normal</Text>
-            <Text style={styles.scanDate}>Yesterday</Text>
+            <Text style={styles.scanValue}>{latestAnemia ? latestAnemia.level : '--'}</Text>
+            <Text style={styles.scanDate}>{latestAnemia ? new Date(latestAnemia.timestamp).toLocaleDateString() : 'No scans'}</Text>
             <Text style={styles.arrow}>›</Text>
           </View>
         </TouchableOpacity>

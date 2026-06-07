@@ -1,6 +1,6 @@
 import api from './api';
 import * as patientDb from '../db/patientDb';
-import { syncQueue } from '../db/syncQueue';
+import { addToQueue, getQueue, markAsSynced } from '../db/syncQueue';
 import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading, TimelineEvent } from '../types';
 import { usePatientStore } from '../store/patientStore';
 import { generateLocalId } from '@/utils/local-id';
@@ -110,7 +110,7 @@ export const patientService = {
    * Push all local changes to the server in one batch
    */
   async pushSync() {
-    const queue = await syncQueue.getQueue();
+    const queue = await getQueue();
     if (queue.length === 0) return;
 
     const syncPayload: any = {
@@ -120,13 +120,14 @@ export const patientService = {
       clinical_readings: []
     };
 
-    const itemIdsToDequeue: number[] = [];
+    const syncedLocalIds: string[] = [];
 
     for (const item of queue) {
-      const data = JSON.parse(item.data);
+      const data = item.payload;
       let processed = false;
 
-      if (item.table_name === 'scans') {
+      // The endpoint logic should match what was put in addToQueue
+      if (item.endpoint === 'scans') {
         const scan = data.scan;
         syncPayload.scans.push({
           local_id: scan.localId,
@@ -138,7 +139,7 @@ export const patientService = {
           gestational_week_at_scan: data.gestationalWeek
         });
         processed = true;
-      } else if (item.table_name === 'checkins') {
+      } else if (item.endpoint === 'checkins') {
         const checkIn = data.checkIn;
         syncPayload.checkins.push({
           local_id: checkIn.localId,
@@ -149,7 +150,7 @@ export const patientService = {
           gestational_week_at_checkin: data.gestationalWeek
         });
         processed = true;
-      } else if (item.table_name === 'clinical_readings') {
+      } else if (item.endpoint === 'clinical_readings') {
         syncPayload.clinical_readings.push({
           local_id: data.localId,
           patient_id: data.patientId,
@@ -166,7 +167,7 @@ export const patientService = {
       }
 
       if (processed) {
-        itemIdsToDequeue.push(item.id);
+        syncedLocalIds.push(item.local_id);
       }
     }
 
@@ -174,8 +175,8 @@ export const patientService = {
       const response = await api.post('/sync', syncPayload);
       if (response.data.success) {
         // Clear successfully synced items from queue
-        for (const id of itemIdsToDequeue) {
-          await syncQueue.dequeue(id);
+        for (const localId of syncedLocalIds) {
+          await markAsSynced(localId);
         }
       }
       return response.data;
@@ -261,14 +262,18 @@ export const patientService = {
 
         // 4. Update latest risk status
         if (latest_risk_level) {
-        usePatientStore.getState().setRiskStatus({
-          level: latest_risk_level,
-          summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
-          factors: [],
-          timestamp: new Date().toISOString(),
-          lastUpdated: 'Just now'
-        });
+          usePatientStore.getState().setRiskStatus({
+            level: latest_risk_level as any,
+            summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
+            factors: [],
+            timestamp: new Date().toISOString(),
+            lastUpdated: 'Just now'
+          });
         }
+
+        // 5. Reload all local data into store for UI
+        const user = useAuthStore.getState().user;
+        if (user) await this.loadLocalData(user.id);
 
         return response.data;
         } catch (error) {
@@ -284,7 +289,7 @@ export const patientService = {
     const localId = generateLocalId();
     const fullScan: BPScanResult = { ...scan, localId, synced: false };
     await patientDb.saveBPScan(patientId, fullScan);
-    await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
+    await addToQueue('CREATE', 'scans', { patientId, scan: fullScan, gestationalWeek });
     
     // Try immediate sync
     try { await this.pushSync(); } catch (e) {}
@@ -295,7 +300,7 @@ export const patientService = {
     const localId = generateLocalId();
     const fullScan: AnemiaScanResult = { ...scan, localId, synced: false };
     await patientDb.saveAnemiaScan(patientId, fullScan);
-    await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
+    await addToQueue('CREATE', 'scans', { patientId, scan: fullScan, gestationalWeek });
     
     try { await this.pushSync(); } catch (e) {}
     return fullScan;
@@ -305,7 +310,7 @@ export const patientService = {
     const localId = generateLocalId();
     const fullCheckIn: CheckIn = { ...checkIn, localId, synced: false };
     await patientDb.saveCheckIn(patientId, fullCheckIn);
-    await syncQueue.enqueue('CREATE', 'checkins', localId, { patientId, checkIn: fullCheckIn, gestationalWeek });
+    await addToQueue('CREATE', 'checkins', { patientId, checkIn: fullCheckIn, gestationalWeek });
     
     try { await this.pushSync(); } catch (e) {}
     return fullCheckIn;

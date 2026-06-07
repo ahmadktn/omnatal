@@ -23,7 +23,8 @@ import { Routes } from '@/constants/routes';
 import { voiceService } from '@/services/voiceService';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
-import { saveCheckIn, saveRiskStatus, getCachedRiskStatus } from '@/db/patientDb';
+import { saveRiskStatus, getCachedRiskStatus, getBPHistory, getAnemiaHistory } from '@/db/patientDb';
+import { patientService } from '@/services/patientService';
 import { generateLocalId } from '@/utils/local-id';
 import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
 import { evaluateRisk } from '@/services/riskService';
@@ -180,9 +181,8 @@ export default function VoiceCheckInScreen() {
         const finalizeRes = await voiceService.finalize(sessionId, user.id, localId);
         const symptoms = finalizeRes.symptoms || {};
 
-        // 2. Save Check-in locally
-        await saveCheckIn(user.id, {
-          localId,
+        // 2. Save Check-in (Sync-enabled)
+        await patientService.submitCheckIn(user.id, {
           patientId: user.id,
           type: 'voice',
           summary: 'Voice check-in complete',
@@ -190,16 +190,15 @@ export default function VoiceCheckInScreen() {
           transcript: '', // Backend has it
           symptoms: symptoms,
           timestamp: new Date().toISOString(),
-          synced: true,
-        });
+        }, (user as any).gestationalWeek || 20);
 
         // 3. Evaluate Risk (Online First)
         let riskResult: any;
         try {
           // Get latest scans to provide full context to AI
           const [bpScans, anemiaScans] = await Promise.all([
-            patientDb.getBPHistory(user.id, 1),
-            patientDb.getAnemiaHistory(user.id, 1),
+            getBPHistory(user.id, 1),
+            getAnemiaHistory(user.id, 1),
           ]);
           
           riskResult = await evaluateRisk({
@@ -243,7 +242,7 @@ export default function VoiceCheckInScreen() {
           level: riskResult.level,
           summary: riskResult.explanation,
           factors: riskResult.trigger_sources || [],
-          action_card: riskResult.action_card,
+          action_card: riskResult.actionCard || riskResult.action_card, // Handle both camel and snake
           trigger_sources: riskResult.trigger_sources || [],
           timestamp: new Date().toISOString(),
           last_updated: new Date().toISOString(),
@@ -258,6 +257,9 @@ export default function VoiceCheckInScreen() {
           timestamp: new Date().toISOString(),
           lastUpdated: new Date().toISOString(),
         });
+
+        // 6. Reload timeline/history in store
+        await patientService.loadLocalData(user.id);
 
       } catch (err) {
         console.error('Failed to finalize voice checkin', err);

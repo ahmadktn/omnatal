@@ -202,7 +202,7 @@ export default function DailyHistoryScreen() {
         showsVerticalScrollIndicator={false}
       >
         {history.map((day, i) => {
-          const isExpanded = expanded.includes(i);
+          const isExpanded = expanded.includes(day.date);
           const colors = getRiskColors(day.level);
 
           return (
@@ -245,9 +245,6 @@ export default function DailyHistoryScreen() {
     </View>
   );
 }
-
-// Adding useMemo import
-import { useMemo } from 'react';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },

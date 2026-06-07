@@ -84,7 +84,7 @@ export async function evaluateOfflineRisk(data: PatientData, ppgStatus: string, 
   return { 
     level, 
     explanation, 
-    actionCard,
+    action_card: actionCard,
     monitors: {
       gh: ghRisk,
       anemia: anemiaRisk,

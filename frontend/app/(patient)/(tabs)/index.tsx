@@ -11,9 +11,6 @@ import {
   Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Card } from '@/components/ui/Card';
-import { RiskPill } from '@/components/ui/RiskPill';
-import { Button } from '@/components/ui/Button';
 import {
   Colors,
   FontFamily,
@@ -29,152 +26,77 @@ import { getLatestRisk, getRiskHistory } from '@/services/riskService';
 import { getProfile } from '@/services/patientService';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
-import Animated, { FadeInDown, FadeInRight, FadeInUp } from 'react-native-reanimated';
-import { 
-  Bell, 
-  Mic, 
-  Activity, 
-  Eye, 
-  FileText, 
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import {
+  Bell,
+  Mic,
+  Activity,
+  Eye,
+  FileText,
   ChevronRight,
   TrendingUp,
   Calendar,
-  Hand,
 } from 'lucide-react-native';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
+import * as patientDb from '@/db/patientDb';
 
 const { width } = Dimensions.get('window');
 
-// ── Quick Action Button ───────────────────────────────────────
-const QuickAction = memo(({
-  icon: Icon,
-  label,
-  onPress,
-  accent,
-  index,
-}: {
-  icon: any;
-  label: string;
-  onPress: () => void;
-  accent?: string;
-  index: number;
-}) => {
-  const bgAccent = accent || Colors.primary;
-  const bgLight = bgAccent + '15';
-  const borderColor = bgAccent + '40';
+// ── Risk label helpers ────────────────────────────────────────
+const RISK_LABEL: Record<string, string> = {
+  low: 'LOW RISK',
+  watch: 'WATCH',
+  act_now: 'ACT NOW',
+};
 
-  return (
-    <Animated.View entering={FadeInDown.delay(600 + index * 100).springify()}>
-      <TouchableOpacity
-        onPress={onPress}
-        activeOpacity={0.75}
-        style={styles.quickAction}
-      >
-        <View style={[
-          styles.quickActionIcon,
-          {
-            backgroundColor: bgLight,
-            borderColor,
-          },
-        ]}>
-          <Icon size={28} color={bgAccent} />
-        </View>
-        <Text style={styles.quickActionLabel}>{label}</Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-});
+const RISK_SUMMARY: Record<string, string> = {
+  low: 'Your pregnancy looks on track.',
+  watch: 'Some indicators need attention.',
+  act_now: 'Please contact your care team.',
+};
 
-// ── Health Monitor Item ───────────────────────────────────────
-const HealthMonitor = memo(({
-  label,
-  status,
-  icon: Icon,
-  index,
-}: {
-  label: string;
-  status: 'low' | 'yellow' | 'red';
-  icon: any;
-  index: number;
-}) => {
-  const colors = getRiskColors(status === 'low' ? 'low' : status === 'yellow' ? 'watch' : 'act_now');
-  
-  return (
-    <Animated.View 
-      entering={FadeInRight.delay(700 + index * 100).springify()}
-      style={[styles.monitorItem, { backgroundColor: colors.bg, borderColor: colors.border }]}
-    >
-      <View style={[styles.monitorIcon, { backgroundColor: colors.text + '20' }]}>
-        <Icon size={20} color={colors.text} />
-      </View>
-      <View style={styles.monitorText}>
-        <Text style={styles.monitorLabel}>{label}</Text>
-        <Text style={[styles.monitorStatus, { color: colors.text }]}>
-          {status === 'low' ? 'Stable' : status === 'yellow' ? 'Elevated' : 'Critical'}
-        </Text>
-      </View>
-    </Animated.View>
-  );
-});
-
-// ── Mini Sparkline Chart ──────────────────────────────────────
+// ── Sparkline (bar chart) ─────────────────────────────────────
 const SparkLine = memo(({ data }: { data: number[] }) => {
   const points = data.length > 1 ? data : [0, 0, 0, 0, 0];
   const max = Math.max(...points, 2);
-  const min = 0;
   const chartWidth = width - Spacing.xl * 2 - Spacing.base * 2;
-  const chartHeight = 50;
+  const chartHeight = 44;
+  const barWidth = Math.floor((chartWidth - (points.length - 1) * 4) / points.length);
 
-  // Bar chart — works on both native and web
   const barColor = (value: number) => {
     if (value >= 2) return Colors.danger;
     if (value >= 1) return Colors.warning;
     return Colors.success;
   };
 
-  const barWidth = Math.floor((chartWidth - (points.length - 1) * 4) / points.length);
-
   return (
-    <View style={styles.sparkContainer}>
+    <View style={styles.sparkWrap}>
       {Platform.OS === 'web' ? (
-        <svg
-          width={chartWidth}
-          height={chartHeight + 8}
-          style={{ overflow: 'visible' }}
-        >
-          {/* Risk band lines */}
+        <svg width={chartWidth} height={chartHeight} style={{ overflow: 'visible' }}>
           {points.map((p, i) => {
-            const barH = Math.max(4, ((p - min) / (max - min)) * chartHeight);
-            const x = i * (barWidth + 4);
+            const barH = Math.max(4, (p / max) * chartHeight);
             return (
               <rect
                 key={i}
-                x={x}
+                x={i * (barWidth + 4)}
                 y={chartHeight - barH}
                 width={barWidth}
                 height={barH}
                 rx={3}
                 fill={barColor(p)}
-                opacity={0.85}
+                opacity={0.8}
               />
             );
           })}
         </svg>
       ) : (
-        /* Native: View-based bar chart */
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: chartHeight + 8, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: chartHeight, gap: 4 }}>
           {points.map((p, i) => {
-            const barH = Math.max(4, ((p - min) / (max - min)) * chartHeight);
+            const barH = Math.max(4, (p / max) * chartHeight);
             return (
               <View
                 key={i}
-                style={{
-                  flex: 1,
-                  height: barH,
-                  backgroundColor: barColor(p),
-                  borderRadius: 3,
-                  opacity: 0.85,
-                }}
+                style={{ flex: 1, height: barH, backgroundColor: barColor(p), borderRadius: 3, opacity: 0.8 }}
               />
             );
           })}
@@ -183,50 +105,6 @@ const SparkLine = memo(({ data }: { data: number[] }) => {
     </View>
   );
 });
-
-// ── Scan Summary Card ─────────────────────────────────────────
-const ScanCard = memo(({
-  icon: Icon,
-  title,
-  value,
-  sub,
-  riskLevel,
-  onPress,
-  index,
-}: {
-  icon: any;
-  title: string;
-  value: string;
-  sub: string;
-  riskLevel: RiskLevel;
-  onPress: () => void;
-  index: number;
-}) => {
-  const colors = getRiskColors(riskLevel);
-
-  return (
-    <Animated.View entering={FadeInRight.delay(800 + index * 100).springify()}>
-      <TouchableOpacity
-        onPress={onPress}
-        activeOpacity={0.8}
-        style={[styles.scanCard, { backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 1 }]}
-      >
-        <View style={styles.scanCardInner}>
-          <View style={[styles.scanIconWrapper, { backgroundColor: colors.text + '20' }]}>
-            <Icon size={24} color={colors.text} />
-          </View>
-          <View style={styles.scanTextContainer}>
-            <Text style={styles.scanTitle}>{title}</Text>
-            <Text style={[styles.scanValue, { color: colors.text }]}>{value}</Text>
-            <Text style={styles.scanSub}>{sub}</Text>
-          </View>
-        </View>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-});
-
-import * as patientDb from '@/db/patientDb';
 
 // ── Main Screen ───────────────────────────────────────────────
 export default function HomeScreen() {
@@ -241,14 +119,11 @@ export default function HomeScreen() {
   const [lastAnemiaData, setLastAnemiaData] = useState<any>(null);
   const [loadingRisk, setLoadingRisk] = useState(true);
 
-  const mapLevel = useCallback(
-    (level: string) => {
-      if (level === 'red') return 'act_now';
-      if (level === 'yellow' || 
-          level === 'orange') return 'watch';
-      return 'low';
-    }, []
-  );
+  const mapLevel = useCallback((level: string) => {
+    if (level === 'red') return 'act_now';
+    if (level === 'yellow' || level === 'orange') return 'watch';
+    return 'low';
+  }, []);
 
   useEffect(() => {
     const loadData = async () => {
@@ -266,7 +141,7 @@ export default function HomeScreen() {
         setHistory(Array.isArray(hist) ? hist : []);
         setLastBPData(bpHistory[0] || null);
         setLastAnemiaData(anemiaHistory[0] || null);
-      } catch (error) {
+      } catch {
         setRiskData(null);
       } finally {
         setLoadingRisk(false);
@@ -275,362 +150,287 @@ export default function HomeScreen() {
     loadData();
   }, [user]);
 
+  const goTo = useCallback((route: string) => router.push(route as any), [router]);
+
   const riskTrendData = useMemo(() => {
-    if (history.length === 0) return [0, 0, 0, 0, 0];
+    if (history.length === 0) return [0, 0, 0, 0, 0, 0, 0];
     return history
-      .slice(0, 10)
+      .slice(0, 14)
       .reverse()
-      .map(h => h.level === 'red' ? 2 : h.level === 'yellow' || h.level === 'orange' ? 1 : 0);
+      .map(h => (h.level === 'red' ? 2 : h.level === 'yellow' || h.level === 'orange' ? 1 : 0));
   }, [history]);
 
   const lastBP = useMemo(() => {
-    if (!lastBPData) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    if (!lastBPData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
     return {
-      value: `${lastBPData.systolic}/${lastBPData.diastolic}`, 
+      value: `${lastBPData.systolic}/${lastBPData.diastolic}`,
       time: new Date(lastBPData.timestamp).toLocaleDateString(),
-      level: mapLevel(lastBPData.riskFlag)
+      level: mapLevel(lastBPData.riskFlag) as RiskLevel,
     };
   }, [lastBPData, mapLevel]);
 
   const lastAnemia = useMemo(() => {
-    if (!lastAnemiaData) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    if (!lastAnemiaData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
     return {
-      value: lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' '), 
+      value: lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' '),
       time: new Date(lastAnemiaData.timestamp).toLocaleDateString(),
-      level: mapLevel(lastAnemiaData.riskFlag)
+      level: mapLevel(lastAnemiaData.riskFlag) as RiskLevel,
     };
   }, [lastAnemiaData, mapLevel]);
 
-  const firstName = useMemo(() =>
-    profileData?.full_name?.split(' ')[0] 
-    ?? user?.fullName?.split(' ')[0] 
-    ?? 'there',
+  const firstName = useMemo(
+    () => profileData?.full_name?.split(' ')[0] ?? user?.fullName?.split(' ')[0] ?? 'there',
     [profileData, user]
   );
 
-  const weeksPregnant = useMemo(() =>
-    profileData?.gestational_week 
-    ?? (user as any)?.weeksPregnant 
-    ?? 20,
+  const weeksPregnant = useMemo(
+    () => profileData?.gestational_week ?? (user as any)?.weeksPregnant ?? 20,
     [profileData, user]
   );
 
-  const riskColors = useMemo(() =>
-    getRiskColors(
-      riskData?.level 
-        ? mapLevel(riskData.level) 
-        : 'low'
-    ),
+  const mappedRiskLevel: RiskLevel = useMemo(
+    () => (riskData?.level ? (mapLevel(riskData.level) as RiskLevel) : 'low'),
     [riskData, mapLevel]
   );
 
-  const goTo = useCallback((route: string) => {
-    router.push(route as any);
-  }, [router]);
+  const riskColors = useMemo(() => getRiskColors(mappedRiskLevel), [mappedRiskLevel]);
 
   const greeting = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
     return 'Good evening';
   }, []);
 
+  const bpColors = useMemo(() => getRiskColors(lastBP.level), [lastBP.level]);
+  const anemiaColors = useMemo(() => getRiskColors(lastAnemia.level), [lastAnemia.level]);
+
   return (
     <View style={styles.container}>
+
       {/* ── Top Bar ── */}
       <Animated.View entering={FadeInUp.springify()} style={styles.topBar}>
-        <View style={styles.topBarLeft}>
-          <Text style={styles.greeting}>{greeting},</Text>
-          <View style={styles.nameRow}>
-            <Text style={styles.name}>{firstName}</Text>
-            <Hand size={22} color={Colors.primary} style={{ marginLeft: 6, marginTop: 2 }} />
-          </View>
-          <View style={styles.weekBadge}>
-            <Text style={styles.weekBadgeText}>Week {weeksPregnant}</Text>
-          </View>
+        <View>
+          <Text style={styles.greeting}>{greeting}</Text>
+          <Text style={styles.name}>{firstName}</Text>
         </View>
         <View style={styles.topBarRight}>
-          <TouchableOpacity
-            onPress={() => goTo(Routes.notifications)}
-            style={styles.iconBtn}
-            activeOpacity={0.7}
-          >
-            <Bell size={22} color={Colors.primary} />
+          <TouchableOpacity onPress={() => goTo(Routes.notifications)} style={styles.iconBtn} activeOpacity={0.7}>
+            <Bell size={20} color={Colors.textPrimary} />
             {unreadNotifications > 0 && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{unreadNotifications}</Text>
               </View>
             )}
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => goTo(Routes.profile)}
-            style={styles.avatarBtn}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.avatarText}>
-              {firstName.charAt(0).toUpperCase()}
-            </Text>
+          <TouchableOpacity onPress={() => goTo(Routes.profile)} style={styles.avatarBtn} activeOpacity={0.7}>
+            <Text style={styles.avatarText}>{firstName.charAt(0).toUpperCase()}</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {loadingRisk ? (
-          <SkeletonCard />
-        ) : (
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+
+        {/* ── 1. Risk Hero Card ── */}
+        <Animated.View entering={FadeInDown.delay(100).springify()}>
+          {loadingRisk ? (
+            <SkeletonCard />
+          ) : (
+            <TouchableOpacity
+              onPress={() => goTo(Routes.riskDetail)}
+              activeOpacity={0.92}
+              style={[styles.heroCard, { backgroundColor: riskColors.bg, borderColor: riskColors.border }]}
+            >
+              <View style={styles.heroTop}>
+                <View style={[styles.riskBadge, { backgroundColor: riskColors.text + '18' }]}>
+                  <View style={[styles.riskDot, { backgroundColor: riskColors.text }]} />
+                  <Text style={[styles.riskBadgeText, { color: riskColors.text }]}>
+                    {RISK_LABEL[mappedRiskLevel]}
+                  </Text>
+                </View>
+                <View style={styles.weekPill}>
+                  <Text style={styles.weekPillText}>Week {weeksPregnant}</Text>
+                </View>
+              </View>
+
+              <Text style={[styles.heroSummary, { color: riskColors.text }]}>
+                {riskData?.explanation ?? RISK_SUMMARY[mappedRiskLevel]}
+              </Text>
+
+              <View style={styles.heroFooter}>
+                <Text style={[styles.heroUpdated, { color: riskColors.text + 'AA' }]}>
+                  {riskData?.created_at
+                    ? `Updated ${new Date(riskData.created_at).toLocaleString()}`
+                    : 'No evaluations yet'}
+                </Text>
+                <View style={[styles.heroLink, { borderColor: riskColors.text + '30' }]}>
+                  <Text style={[styles.heroLinkText, { color: riskColors.text }]}>View details</Text>
+                  <ChevronRight size={14} color={riskColors.text} />
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+        </Animated.View>
+
+        {/* ── 2. Daily Check-in CTA ── */}
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
           <TouchableOpacity
-            onPress={() => goTo(Routes.riskDetail)}
-            activeOpacity={0.9}
-            style={[styles.riskCard, 
-              { backgroundColor: riskColors.bg, borderColor: riskColors.border }]}
+            onPress={() => goTo(Routes.checkIn)}
+            activeOpacity={0.88}
+            style={styles.checkinCard}
           >
-            <View style={styles.riskCardTop}>
-              <RiskPill 
-                level={riskData?.level 
-                  ? mapLevel(riskData.level) 
-                  : 'low'} 
-                size="lg" />
-              <ChevronRight size={24} color={riskColors.text} opacity={0.6} />
+            <View style={styles.checkinLeft}>
+              <View style={styles.checkinIconWrap}>
+                <Mic size={22} color={Colors.primary} />
+              </View>
+              <View>
+                <Text style={styles.checkinTitle}>Daily Check-in</Text>
+                <Text style={styles.checkinSub}>Amara is ready to hear from you</Text>
+              </View>
             </View>
-            <Text style={[styles.riskSummary,
-              { color: riskColors.text }]}>
-              {riskData?.explanation 
-                ?? 'Complete your first check-in to see your risk status'}
-            </Text>
-            <Text style={[styles.riskUpdated, { color: riskColors.text }]}>
-              {riskData?.created_at
-                ? `Last updated: ${new Date(
-                    riskData.created_at
-                  ).toLocaleString()}`
-                : 'No evaluations yet'}
-            </Text>
+            <View style={styles.checkinBtn}>
+              <Text style={styles.checkinBtnText}>Start</Text>
+            </View>
           </TouchableOpacity>
-        )}
+        </Animated.View>
 
-        {/* ── Health Monitors ── */}
-        <View>
-          <Text style={styles.sectionTitle}>Maternal Health Monitors</Text>
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.monitorsRow}
-          >
-            <HealthMonitor
-              label="Hypertension"
-              status={riskData?.monitors?.gh || 'low'}
-              icon={Activity}
-              index={0}
-            />
-            <HealthMonitor
-              label="Anemia"
-              status={riskData?.monitors?.anemia || 'low'}
-              icon={Eye}
-              index={1}
-            />
-            <HealthMonitor
-              label="PPH Risk"
-              status={riskData?.monitors?.pph || 'low'}
-              icon={TrendingUp}
-              index={2}
-            />
-          </ScrollView>
-        </View>
-
-        {/* ── Check-in Nudge ── */}
-        <Card style={styles.nudgeCard} variant="elevated" delay={200}>
-          <View style={styles.nudgeContent}>
-            <View style={styles.nudgeIconWrapper}>
-              <Mic size={32} color={Colors.primary} />
-            </View>
-            <View style={styles.nudgeText}>
-              <Text style={styles.nudgeTitle}>Daily Check-in</Text>
-              <Text style={styles.nudgeSub}>Amara is ready to hear from you</Text>
-            </View>
+        {/* ── 3. Last Vitals ── */}
+        <Animated.View entering={FadeInDown.delay(300).springify()}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Last Vitals</Text>
           </View>
-          <Button
-            label="Check in now"
-            onPress={() => goTo(Routes.checkIn)}
-            size="sm"
-            style={styles.nudgeBtn}
-          />
-        </Card>
+          <View style={styles.vitalsRow}>
+            {/* BP */}
+            <TouchableOpacity
+              onPress={() => goTo(Routes.bpScan)}
+              activeOpacity={0.85}
+              style={styles.vitalCard}
+            >
+              <View style={[styles.vitalIconWrap, { backgroundColor: bpColors.text + '15' }]}>
+                <Activity size={18} color={bpColors.text} />
+              </View>
+              <Text style={styles.vitalLabel}>BLOOD PRESSURE</Text>
+              <Text style={[styles.vitalValue, { color: bpColors.text }]}>{lastBP.value}</Text>
+              <Text style={styles.vitalTime}>{lastBP.time}</Text>
+            </TouchableOpacity>
 
-        {/* ── Quick Actions ── */}
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
-        <View style={styles.quickActionsRow}>
-          <QuickAction
-            icon={Mic}
-            label="Check-in"
-            onPress={() => goTo(Routes.checkIn)}
-            accent={Colors.primary}
-            index={0}
-          />
-          <QuickAction
-            icon={Activity}
-            label="BP Scan"
-            onPress={() => goTo(Routes.bpScan)}
-            accent={Colors.danger}
-            index={1}
-          />
-          <QuickAction
-            icon={Eye}
-            label="Anemia"
-            onPress={() => goTo(Routes.anemiaScan)}
-            accent={Colors.warning}
-            index={2}
-          />
-          <QuickAction
-            icon={FileText}
-            label="Records"
-            onPress={() => goTo(Routes.healthCard)}
-            accent={Colors.secondary}
-            index={3}
-          />
-        </View>
+            {/* Anemia */}
+            <TouchableOpacity
+              onPress={() => goTo(Routes.anemiaScan)}
+              activeOpacity={0.85}
+              style={styles.vitalCard}
+            >
+              <View style={[styles.vitalIconWrap, { backgroundColor: anemiaColors.text + '15' }]}>
+                <Eye size={18} color={anemiaColors.text} />
+              </View>
+              <Text style={styles.vitalLabel}>ANEMIA</Text>
+              <Text style={[styles.vitalValue, { color: anemiaColors.text }]}>{lastAnemia.value}</Text>
+              <Text style={styles.vitalTime}>{lastAnemia.time}</Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
 
-        {/* ── Risk Trend ── */}
-        <TouchableOpacity
-          onPress={() => goTo(Routes.timeline)}
-          activeOpacity={0.9}
-        >
-          <Card style={styles.trendCard} delay={400}>
+        {/* ── 4. Risk Trend ── */}
+        <Animated.View entering={FadeInDown.delay(400).springify()}>
+          <TouchableOpacity onPress={() => goTo(Routes.timeline)} activeOpacity={0.88} style={styles.surfaceCard}>
             <View style={styles.trendHeader}>
               <View style={styles.trendTitleRow}>
-                <TrendingUp size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+                <TrendingUp size={16} color={Colors.primary} />
                 <Text style={styles.trendTitle}>Risk Trend</Text>
               </View>
-              <Text style={styles.trendSub}>Last 2 weeks →</Text>
+              <Text style={styles.trendLink}>Last 2 weeks →</Text>
             </View>
             <SparkLine data={riskTrendData} />
             <View style={styles.trendLegend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: Colors.success }]} />
-                <Text style={styles.legendText}>Low</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: Colors.warning }]} />
-                <Text style={styles.legendText}>Watch</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: Colors.danger }]} />
-                <Text style={styles.legendText}>Act Now</Text>
-              </View>
+              {[
+                { color: Colors.success, label: 'Low' },
+                { color: Colors.warning, label: 'Watch' },
+                { color: Colors.danger, label: 'Act Now' },
+              ].map(({ color, label }) => (
+                <View key={label} style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: color }]} />
+                  <Text style={styles.legendText}>{label}</Text>
+                </View>
+              ))}
             </View>
-          </Card>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </Animated.View>
 
-        {/* ── Last Scan Summary ── */}
-        <Text style={styles.sectionTitle}>Last Scans</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.scanCardsRow}
-        >
-          <ScanCard
-            icon={Activity}
-            title="Blood Pressure"
-            value={lastBP.value}
-            sub={lastBP.time}
-            riskLevel={lastBP.level as any ?? 'low'}
-            onPress={() => goTo(Routes.bpScan)}
-            index={0}
-          />
-          <ScanCard
-            icon={Eye}
-            title="Anemia"
-            value={lastAnemia.value}
-            sub={lastAnemia.time}
-            riskLevel={lastAnemia.level as any ?? 'low'}
-            onPress={() => goTo(Routes.anemiaScan)}
-            index={1}
-          />
-        </ScrollView>
-
-        {/* ── Upcoming Reminder ── */}
-        <Card style={styles.reminderCard} variant="flat" delay={600}>
-          <View style={styles.reminderHeader}>
-            <Calendar size={18} color={Colors.textPrimary} style={{ marginRight: 8 }} />
-            <Text style={styles.reminderTitle}>Upcoming</Text>
+        {/* ── 5. Upcoming + Records ── */}
+        <Animated.View entering={FadeInDown.delay(500).springify()}>
+          <View style={styles.surfaceCard}>
+            <View style={styles.upcomingHeader}>
+              <Calendar size={15} color={Colors.textMuted} />
+              <Text style={styles.sectionTitle}>Upcoming</Text>
+            </View>
+            <View style={styles.upcomingRow}>
+              <View style={styles.upcomingIconWrap}>
+                <Mic size={14} color={Colors.primary} />
+              </View>
+              <View style={styles.upcomingText}>
+                <Text style={styles.upcomingLabel}>Daily Check-in</Text>
+                <Text style={styles.upcomingTime}>Daily · Recommended 6:00 PM</Text>
+              </View>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.upcomingRow}>
+              <View style={styles.upcomingIconWrap}>
+                <Activity size={14} color={Colors.textSecondary} />
+              </View>
+              <View style={styles.upcomingText}>
+                <Text style={styles.upcomingLabel}>ANC Visit</Text>
+                <Text style={styles.upcomingTime}>Check with your care team</Text>
+              </View>
+            </View>
+            <View style={styles.divider} />
+            <TouchableOpacity onPress={() => goTo(Routes.healthCard)} activeOpacity={0.7} style={styles.upcomingRow}>
+              <View style={styles.upcomingIconWrap}>
+                <FileText size={14} color={Colors.textSecondary} />
+              </View>
+              <View style={styles.upcomingText}>
+                <Text style={styles.upcomingLabel}>Health Records</Text>
+                <Text style={styles.upcomingTime}>View your full history</Text>
+              </View>
+              <ChevronRight size={14} color={Colors.textMuted} style={{ marginLeft: 'auto' }} />
+            </TouchableOpacity>
           </View>
-          <View style={styles.reminderRow}>
-            <View style={styles.reminderIconSmall}>
-              <Mic size={16} color={Colors.primary} />
-            </View>
-            <View>
-              <Text style={styles.reminderLabel}>Daily Check-in</Text>
-              <Text style={styles.reminderTime}>Daily · Recommended 6:00 PM</Text>
-            </View>
-          </View>
-          <View style={styles.reminderDivider} />
-          <View style={styles.reminderRow}>
-            <View style={styles.reminderIconSmall}>
-              <Activity size={16} color={Colors.secondary} />
-            </View>
-            <View>
-              <Text style={styles.reminderLabel}>ANC Visit</Text>
-              <Text style={styles.reminderTime}>Check with your care team</Text>
-            </View>
-          </View>
-        </Card>
+        </Animated.View>
 
       </ScrollView>
     </View>
   );
 }
 
-// ── Screen Styles ─────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
   },
+
+  // Top bar
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.base,
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
-    paddingBottom: Spacing.base,
+    paddingBottom: Spacing.md,
     backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    ...Shadow.sm,
     zIndex: 10,
-  },
-  topBarLeft: {
-    gap: 2,
   },
   greeting: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
-    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    color: Colors.textMuted,
+    marginBottom: 1,
   },
   name: {
     fontFamily: FontFamily.display,
     fontSize: FontSize.xl,
     color: Colors.textPrimary,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  weekBadge: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
-    alignSelf: 'flex-start',
-    marginTop: 4,
-  },
-  weekBadgeText: {
-    fontFamily: FontFamily.bold,
-    fontSize: 10,
-    color: Colors.surface,
-    textTransform: 'uppercase',
   },
   topBarRight: {
     flexDirection: 'row',
@@ -638,23 +438,22 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   iconBtn: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: Radius.md,
     backgroundColor: Colors.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
     borderWidth: 1,
     borderColor: Colors.border,
   },
   badge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: -3,
+    right: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: Colors.danger,
     alignItems: 'center',
     justifyContent: 'center',
@@ -667,120 +466,211 @@ const styles = StyleSheet.create({
     color: Colors.surface,
   },
   avatarBtn: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: Radius.md,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadow.sm,
   },
   avatarText: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
     color: Colors.surface,
   },
-  scroll: {
-    flex: 1,
-  },
+
+  // Scroll
+  scroll: { flex: 1 },
   scrollContent: {
     padding: Spacing.base,
-    gap: Spacing.lg,
+    gap: Spacing.md,
     paddingBottom: Spacing.xxxl,
   },
-  riskCard: {
+
+  // Hero risk card
+  heroCard: {
     borderRadius: Radius.xl,
     padding: Spacing.lg,
-    gap: Spacing.base,
-    ...Shadow.lg,
     borderWidth: 1.5,
+    gap: Spacing.md,
+    ...Shadow.md,
   },
-  riskCardTop: {
+  heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  riskSummary: {
+  riskBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+  },
+  riskDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  riskBadgeText: {
+    fontFamily: FontFamily.bold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  weekPill: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.surface + '60',
+  },
+  weekPillText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.xs,
+    color: Colors.textSecondary,
+  },
+  heroSummary: {
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.md,
-    lineHeight: 26,
+    lineHeight: 24,
   },
-  riskUpdated: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    opacity: 0.7,
-  },
-  nudgeCard: {
+  heroFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 2,
   },
-  nudgeContent: {
+  heroUpdated: {
+    fontFamily: FontFamily.regular,
+    fontSize: FontSize.xs,
+  },
+  heroLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  heroLinkText: {
+    fontFamily: FontFamily.semiBold,
+    fontSize: FontSize.xs,
+  },
+
+  // Check-in card
+  checkinCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.xl,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Shadow.sm,
+  },
+  checkinLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    flex: 1,
   },
-  nudgeIconWrapper: {
-    width: 56,
-    height: 56,
+  checkinIconWrap: {
+    width: 44,
+    height: 44,
     borderRadius: Radius.lg,
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nudgeText: {
-    gap: 2,
-  },
-  nudgeTitle: {
+  checkinTitle: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
     color: Colors.textPrimary,
   },
-  nudgeSub: {
+  checkinSub: {
     fontFamily: FontFamily.regular,
-    fontSize: FontSize.sm,
-    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    color: Colors.textMuted,
+    marginTop: 2,
   },
-  nudgeBtn: {
-    marginLeft: Spacing.sm,
+  checkinBtn: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.pill,
+  },
+  checkinBtnText: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.sm,
+    color: Colors.surface,
+  },
+
+  // Section header
+  sectionHeader: {
+    marginBottom: Spacing.sm,
   },
   sectionTitle: {
     fontFamily: FontFamily.bold,
     fontSize: 11,
     color: Colors.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 1.5,
-    marginTop: Spacing.sm,
+    letterSpacing: 1.2,
+    marginBottom: Spacing.sm,
   },
-  quickActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-  },
-  quickAction: {
-    alignItems: 'center',
-    gap: Spacing.sm,
-    flex: 1,
-  },
-  quickActionIcon: {
-    width: 64,
-    height: 64,
+
+  // Shared surface style — all non-hero cards use this
+  surfaceCard: {
+    backgroundColor: Colors.surface,
     borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: Spacing.md,
+    ...Shadow.sm,
+  },
+
+  // Vitals
+  vitalsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  vitalCard: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: Radius.xl,
+    padding: Spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 4,
+    ...Shadow.sm,
+  },
+  vitalIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadow.sm,
-    borderWidth: 1.5,
+    marginBottom: 4,
   },
-  quickActionLabel: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: 11,
-    color: Colors.textPrimary,
-    textAlign: 'center',
+  vitalLabel: {
+    fontFamily: FontFamily.bold,
+    fontSize: 9,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
-  trendCard: {
-    gap: Spacing.lg,
+  vitalValue: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.lg,
   },
+  vitalTime: {
+    fontFamily: FontFamily.regular,
+    fontSize: 10,
+    color: Colors.textMuted,
+  },
+
+  // Trend card
   trendHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -789,35 +679,36 @@ const styles = StyleSheet.create({
   trendTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.xs,
   },
   trendTitle: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.base,
     color: Colors.textPrimary,
   },
-  trendSub: {
+  trendLink: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.xs,
     color: Colors.primary,
   },
-  sparkContainer: {
-    paddingVertical: Spacing.sm,
+  sparkWrap: {
+    paddingVertical: Spacing.xs,
   },
   trendLegend: {
     flexDirection: 'row',
     gap: Spacing.lg,
+    paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingTop: Spacing.md,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   legendDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
   },
   legendText: {
@@ -825,66 +716,22 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textMuted,
   },
-  scanCardsRow: {
-    gap: Spacing.md,
-    paddingRight: Spacing.base,
-  },
-  scanCard: {
-    width: 200,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    ...Shadow.md,
-  },
-  scanCardInner: {
-    gap: Spacing.md,
-  },
-  scanIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanTextContainer: {
-    gap: 2,
-  },
-  scanTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: 10,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  scanValue: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.lg,
-  },
-  scanSub: {
-    fontFamily: FontFamily.regular,
-    fontSize: 11,
-    color: Colors.textMuted,
-  },
-  reminderCard: {
-    gap: Spacing.md,
-  },
-  reminderHeader: {
+
+  // Upcoming
+  upcomingHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: Spacing.xs,
+    marginBottom: 2,
   },
-  reminderTitle: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.base,
-    color: Colors.textPrimary,
-  },
-  reminderRow: {
+  upcomingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
   },
-  reminderIconSmall: {
-    width: 32,
-    height: 32,
+  upcomingIconWrap: {
+    width: 30,
+    height: 30,
     borderRadius: Radius.sm,
     backgroundColor: Colors.surfaceAlt,
     alignItems: 'center',
@@ -892,56 +739,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  reminderLabel: {
+  upcomingText: {
+    gap: 2,
+  },
+  upcomingLabel: {
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.sm,
     color: Colors.textPrimary,
   },
-  reminderTime: {
+  upcomingTime: {
     fontFamily: FontFamily.regular,
     fontSize: FontSize.xs,
     color: Colors.textMuted,
-    marginTop: 2,
   },
-  reminderDivider: {
+  divider: {
     height: 1,
     backgroundColor: Colors.border,
-    marginVertical: 4,
-  },
-  monitorsRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    paddingRight: Spacing.base,
-    marginTop: Spacing.xs,
-  },
-  monitorItem: {
-    width: 140,
-    borderRadius: Radius.lg,
-    padding: Spacing.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    ...Shadow.sm,
-  },
-  monitorIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monitorText: {
-    gap: 1,
-  },
-  monitorLabel: {
-    fontFamily: FontFamily.bold,
-    fontSize: 10,
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-  },
-  monitorStatus: {
-    fontFamily: FontFamily.bold,
-    fontSize: FontSize.sm,
+    marginVertical: 2,
   },
 });
