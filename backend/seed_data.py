@@ -102,139 +102,251 @@ async def seed_data():
 
         now = datetime.datetime.now()
 
-        now = datetime.datetime.now()
+        # Helper to generate symptoms dictionary safely
+        def make_symptoms(headache=False, swelling=False, bleeding=False, vision_blur=False, fatigue=False, fever=False):
+            return {
+                "headache": headache,
+                "swelling": swelling,
+                "bleeding": bleeding,
+                "vision_blur": vision_blur,
+                "fatigue": fatigue,
+                "fever": fever,
+                "abdominal_pain": False,
+                "reduced_fetal_movement": False,
+                "difficulty_breathing": False
+            }
 
-        # --- SEED EVENTS FOR PATIENT 1 (AMINA - GREEN) ---
-        # Generate weekly data from week 12 to 24
+        # --- SEED EVENTS FOR PATIENT 1 (AMINA YUSUF - STABLE GREEN) ---
+        # Weeks 12 to 24 (13 weeks of progressive history)
         for w in range(12, 25):
             weeks_ago = 24 - w
             event_date = now - datetime.timedelta(weeks=weeks_ago)
             
+            # Amina remains perfectly stable throughout
+            symptoms_dict = make_symptoms()
+            systolic = 114 + (w % 3)
+            diastolic = 72 + (w % 2)
+            weight = 58.0 + (w - 12) * 0.4
+            fundal = float(w)
+            fhr = 140 + (w % 5)
+
+            # 1. Check-in
             db.add(Checkin(
                 local_id=uuid.uuid4(), patient_id=p1.id, source="chat",
-                symptoms={"headache": False, "swelling": False, "bleeding": False},
-                raw_transcript=f"Feeling well at week {w}. No major issues.",
+                symptoms=symptoms_dict,
+                raw_transcript=f"Routine check-in for gestational week {w}. I am feeling good and have no headaches or swelling.",
                 gestational_week_at_checkin=w,
                 client_created_at=event_date, created_at=event_date, synced_at=event_date
             ))
+
+            # 2. PPG BP Scan
             db.add(Scan(
                 local_id=uuid.uuid4(), patient_id=p1.id, type="fingertip_ppg",
-                result={"systolic": 115 + (w % 4), "diastolic": 72 + (w % 3), "riskFlag": "green", "summary": "Normal Signal"},
+                result={"systolic": systolic, "diastolic": diastolic, "riskFlag": "green", "summary": "Normal BP"},
                 gestational_week_at_scan=w,
                 client_created_at=event_date, created_at=event_date, synced_at=event_date
             ))
-            if w % 4 == 0:
+
+            # 3. Pallor Anemia Scan
+            db.add(Scan(
+                local_id=uuid.uuid4(), patient_id=p1.id, type="pallor",
+                result={"level": "normal", "confidence": 0.92, "riskFlag": "green", "summary": "Normal Colour"},
+                gestational_week_at_scan=w,
+                client_created_at=event_date, created_at=event_date, synced_at=event_date
+            ))
+
+            # 4. Weekly Risk evaluation
+            db.add(RiskEvent(
+                patient_id=p1.id, level="green",
+                explanation=f"All vitals stable at week {w}. PPG blood pressure {systolic}/{diastolic} mmHg is normal. No conjunctival pallor detected.",
+                action_card={"title": "Continue check-ins", "instruction": "Next routine ANC checkup scheduled."},
+                trigger_sources=["scan", "checkin"],
+                created_at=event_date + datetime.timedelta(minutes=5)
+            ))
+
+            # 5. Bi-weekly Clinical Readings
+            if w % 2 == 0:
                 db.add(ClinicalReading(
                     local_id=uuid.uuid4(), patient_id=p1.id, chw_id=chw1.id,
-                    bp_systolic=115 + (w % 4), bp_diastolic=72 + (w % 3), weight_kg=60.0 + (w * 0.5),
-                    fundal_height_cm=float(w), fetal_heart_rate=140, proteinuria="none",
-                    notes="Routine checkup, all normal.",
+                    bp_systolic=systolic, bp_diastolic=diastolic, weight_kg=weight,
+                    fundal_height_cm=fundal, fetal_heart_rate=fhr, proteinuria="none",
+                    notes=f"Clinical check at week {w} by Nurse Fatima. Patient is stable.",
                     client_created_at=event_date, created_at=event_date, synced_at=event_date
                 ))
 
-        db.add(RiskEvent(
-            patient_id=p1.id, level="green",
-            explanation="Pregnancy is progressing normally. All vitals stable.",
-            action_card={"title": "Continue check-ins", "instruction": "Next routine ANC in 2 weeks."},
-            created_at=now - datetime.timedelta(hours=1)
-        ))
-
-        # --- SEED EVENTS FOR PATIENT 2 (ZAINAB - RED) ---
-        # Generate weekly data from week 20 to 32
+        # --- SEED EVENTS FOR PATIENT 2 (ZAINAB BELLO - STABLE TO CRITICAL RED) ---
+        # Weeks 20 to 32 (13 weeks of progressive history showing preeclampsia onset)
         for w in range(20, 33):
             weeks_ago = 32 - w
             event_date = now - datetime.timedelta(weeks=weeks_ago)
             
-            # Risk increases over time
-            if w < 28:
-                risk_flag = "green"
-                sys_bp = 125 + (w % 5)
-                dia_bp = 80 + (w % 3)
-                symp = {"headache": False, "vision_blur": False, "swelling": False}
-                transcript = f"Week {w}, feeling okay. Minor back pain."
-            elif w < 32:
-                risk_flag = "yellow"
-                sys_bp = 138 + (w % 5)
-                dia_bp = 88 + (w % 3)
-                symp = {"headache": True, "vision_blur": False, "swelling": True}
-                transcript = f"Week {w}, having some headaches and slight swelling."
+            if w < 26:
+                # Stage 1: Green/Stable
+                level = "green"
+                symptoms_dict = make_symptoms()
+                systolic = 118 + (w % 3)
+                diastolic = 76 + (w % 2)
+                notes = f"Routine check at week {w}. Vitals normal."
+                explanation = f"Vitals stable at week {w}. BP normal."
+                action_card = {"title": "Continue check-ins", "instruction": "Check in again next week."}
+            elif w < 30:
+                # Stage 2: Yellow/Watch (Gestational hypertension Suspected)
+                level = "yellow"
+                symptoms_dict = make_symptoms(headache=True, swelling=True)
+                systolic = 132 + (w % 4)
+                diastolic = 84 + (w % 3)
+                notes = f"Week {w} clinical: Mild edema and headache reported. Prescribed rest."
+                explanation = f"Gestational hypertension warning at week {w}. BP elevated. Swelling reported."
+                action_card = {"title": "BP Monitoring", "instruction": "Monitor blood pressure daily. Rest and elevate feet."}
             else:
-                risk_flag = "red"
-                sys_bp = 155
-                dia_bp = 98
-                symp = {"headache": True, "vision_blur": True, "swelling": True}
-                transcript = "I have a very bad headache since morning and my face looks swollen."
+                # Stage 3: Red/Critical (Preeclampsia suspected)
+                level = "red"
+                symptoms_dict = make_symptoms(headache=True, swelling=True, vision_blur=True)
+                systolic = 152 + (w % 5)
+                diastolic = 96 + (w % 3)
+                notes = f"Week {w} clinical: Severe edema and vision blur. High BP. Proteinuria detected."
+                explanation = f"CRITICAL: Signs of severe preeclampsia at week {w}. Extremely high BP ({systolic}/{diastolic}), persistent headache, and vision disturbances."
+                action_card = {"title": "Urgent Care Required", "instruction": "Please proceed to the hospital immediately."}
 
+            weight = 68.0 + (w - 20) * 0.6 + (1.5 if level == "red" else 0.0) # Fluid retention weight gain
+            fundal = float(w)
+            fhr = 144 + (w % 6)
+
+            # 1. Check-in
             db.add(Checkin(
                 local_id=uuid.uuid4(), patient_id=p2.id, source="voice",
-                symptoms=symp,
-                raw_transcript=transcript,
+                symptoms=symptoms_dict,
+                raw_transcript=f"Voice update at week {w}: " + (
+                    "I am doing alright, no problems." if level == "green" else
+                    "I have some slight headache and my ankles are a bit swollen today." if level == "yellow" else
+                    "I have a very severe headache since morning. My vision is blurry and my face looks swollen."
+                ),
                 gestational_week_at_checkin=w,
                 client_created_at=event_date, created_at=event_date, synced_at=event_date
             ))
+
+            # 2. PPG BP Scan
             db.add(Scan(
                 local_id=uuid.uuid4(), patient_id=p2.id, type="fingertip_ppg",
-                result={"systolic": sys_bp, "diastolic": dia_bp, "riskFlag": risk_flag, "summary": f"{'Elevated' if risk_flag != 'green' else 'Normal'} Signal"},
+                result={"systolic": systolic, "diastolic": diastolic, "riskFlag": level, "summary": f"{level.upper()} Risk BP"},
                 gestational_week_at_scan=w,
                 client_created_at=event_date, created_at=event_date, synced_at=event_date
             ))
-            
-            if risk_flag != "green" and w == 30:
-                db.add(RiskEvent(
-                    patient_id=p2.id, level="yellow",
-                    explanation="Elevated BP with headache and swelling. Monitoring required.",
-                    action_card={"title": "Monitor BP closely", "instruction": "Check BP again in 2 days. Rest and hydrate."},
-                    trigger_sources=["checkin", "scan"],
-                    created_at=event_date + datetime.timedelta(hours=1)
+
+            # 3. Pallor Anemia Scan
+            db.add(Scan(
+                local_id=uuid.uuid4(), patient_id=p2.id, type="pallor",
+                result={"level": "normal", "confidence": 0.88, "riskFlag": "green", "summary": "Normal Colour"},
+                gestational_week_at_scan=w,
+                client_created_at=event_date, created_at=event_date, synced_at=event_date
+            ))
+
+            # 4. Weekly Risk evaluation
+            db.add(RiskEvent(
+                patient_id=p2.id, level=level,
+                explanation=explanation,
+                action_card=action_card,
+                trigger_sources=["scan", "checkin"],
+                created_at=event_date + datetime.timedelta(minutes=5)
+            ))
+
+            # 5. Clinical Readings
+            if w % 2 == 0 or level == "red":
+                db.add(ClinicalReading(
+                    local_id=uuid.uuid4(), patient_id=p2.id, chw_id=chw1.id,
+                    bp_systolic=systolic, bp_diastolic=diastolic, weight_kg=weight,
+                    fundal_height_cm=fundal, fetal_heart_rate=fhr,
+                    proteinuria="none" if level == "green" else "trace" if level == "yellow" else "plus2",
+                    notes=notes,
+                    client_created_at=event_date, created_at=event_date, synced_at=event_date
                 ))
 
-        db.add(RiskEvent(
-            patient_id=p2.id, level="red",
-            explanation="CRITICAL: Severe headache and vision blur with high BP (155/98) at 32 weeks indicates high risk of Preeclampsia.",
-            action_card={"title": "Go to hospital now!", "instruction": "Seek immediate medical attention at the nearest emergency facility."},
-            trigger_sources=["checkin", "scan"],
-            created_at=now - datetime.timedelta(hours=2)
-        ))
+            # 6. Alert Log for critical alerts
+            if level == "red":
+                db.add(AlertLog(
+                    patient_id=p2.id,
+                    chw_id=chw1.id,
+                    type="red_alert",
+                    status="sent",
+                    message=explanation,
+                    created_at=event_date + datetime.timedelta(minutes=10)
+                ))
 
-        # --- SEED EVENTS FOR PATIENT 3 (HAUWA - YELLOW) ---
-        # Generate weekly data from week 6 to 16
-        for w in range(6, 17):
-            weeks_ago = 16 - w
+        # --- SEED EVENTS FOR PATIENT 3 (HAUWA MUSA - ANEMIA WATCH) ---
+        # Weeks 8 to 18 (11 weeks of progressive history)
+        for w in range(8, 19):
+            weeks_ago = 18 - w
             event_date = now - datetime.timedelta(weeks=weeks_ago)
             
-            if w < 14:
-                risk_flag = "green"
-                level = "normal"
-                conf = 0.88
+            if w < 13:
+                # Stage 1: Green/Stable
+                level = "green"
+                anemia_level = "normal"
+                symptoms_dict = make_symptoms()
+                notes = f"Routine check at week {w}. Hematology values stable."
+                explanation = f"Vitals and conjunctival colour stable at week {w}."
+                action_card = {"title": "Routine Care", "instruction": "Next routine ANC check in 4 weeks."}
             else:
-                risk_flag = "yellow"
-                level = "mild"
-                conf = 0.82
+                # Stage 2: Yellow/Watch (Developing Mild Anemia)
+                level = "yellow"
+                anemia_level = "mild"
+                symptoms_dict = make_symptoms(fatigue=True)
+                notes = f"Week {w}: Patient reports fatigue. Pallor scan reveals mild anemia. Prescribed iron supplements."
+                explanation = f"Mild conjunctival pallor (anemia indicator) detected at week {w} with corresponding fatigue."
+                action_card = {"title": "Iron Intake", "instruction": "Take daily iron/folic acid supplements. Eat iron-rich foods."}
 
+            systolic = 110 + (w % 4)
+            diastolic = 68 + (w % 3)
+            weight = 54.0 + (w - 8) * 0.35
+            fundal = float(w)
+            fhr = 142 + (w % 4)
+
+            # 1. Check-in
+            db.add(Checkin(
+                local_id=uuid.uuid4(), patient_id=p3.id, source="chat",
+                symptoms=symptoms_dict,
+                raw_transcript=f"Chat update at week {w}: " + (
+                    "Everything is going well. I feel active." if level == "green" else
+                    "I am feeling very tired and weak lately, even after sleeping."
+                ),
+                gestational_week_at_checkin=w,
+                client_created_at=event_date, created_at=event_date, synced_at=event_date
+            ))
+
+            # 2. PPG BP Scan
+            db.add(Scan(
+                local_id=uuid.uuid4(), patient_id=p3.id, type="fingertip_ppg",
+                result={"systolic": systolic, "diastolic": diastolic, "riskFlag": "green", "summary": "Normal BP"},
+                gestational_week_at_scan=w,
+                client_created_at=event_date, created_at=event_date, synced_at=event_date
+            ))
+
+            # 3. Pallor Anemia Scan
+            db.add(Scan(
+                local_id=uuid.uuid4(), patient_id=p3.id, type="pallor",
+                result={"level": anemia_level, "confidence": 0.86, "riskFlag": level, "summary": f"{anemia_level.title()} Anaemia"},
+                gestational_week_at_scan=w,
+                client_created_at=event_date, created_at=event_date, synced_at=event_date
+            ))
+
+            # 4. Weekly Risk evaluation
+            db.add(RiskEvent(
+                patient_id=p3.id, level=level,
+                explanation=explanation,
+                action_card=action_card,
+                trigger_sources=["scan", "checkin"],
+                created_at=event_date + datetime.timedelta(minutes=5)
+            ))
+
+            # 5. Bi-weekly Clinical Readings
             if w % 2 == 0:
-                db.add(Scan(
-                    local_id=uuid.uuid4(), patient_id=p3.id, type="pallor",
-                    result={"level": level, "confidence": conf, "riskFlag": risk_flag, "summary": f"{level.title()} Anaemia" if level != "normal" else "Normal Colour"},
-                    gestational_week_at_scan=w,
-                    client_created_at=event_date, created_at=event_date, synced_at=event_date
-                ))
-            
-            if w % 4 == 0:
                 db.add(ClinicalReading(
                     local_id=uuid.uuid4(), patient_id=p3.id, chw_id=chw1.id,
-                    bp_systolic=110, bp_diastolic=70, weight_kg=54.0 + (w * 0.3),
-                    fundal_height_cm=float(w), fetal_heart_rate=145, proteinuria="none" if risk_flag == "green" else "trace",
-                    notes="Routine visit." if risk_flag == "green" else "Mild anemia noted. Prescribed iron tablets.",
+                    bp_systolic=systolic, bp_diastolic=diastolic, weight_kg=weight,
+                    fundal_height_cm=fundal, fetal_heart_rate=fhr, proteinuria="none",
+                    notes=notes,
                     client_created_at=event_date, created_at=event_date, synced_at=event_date
                 ))
-
-        db.add(RiskEvent(
-            patient_id=p3.id, level="yellow",
-            explanation="Signs of mild anemia detected. Patient reports fatigue.",
-            action_card={"title": "Increase iron intake", "instruction": "Eat more leafy greens and take iron supplements as prescribed."},
-            trigger_sources=["scan"],
-            created_at=now - datetime.timedelta(hours=1)
-        ))
 
         await db.commit()
         print("Data seeding completed successfully!")
