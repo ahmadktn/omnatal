@@ -206,13 +206,15 @@ export default function RiskDetailScreen() {
         }))
     : [];
 
-  const mappedHistory = history.map((h: any, i: number) => ({
-    level: mapLevel(h.level ?? 'green'),
-    label: h.level?.charAt(0).toUpperCase() + h.level?.slice(1) || 'Low Risk',
-    date: h.created_at 
-      ? new Date(h.created_at).toLocaleDateString()
-      : 'Unknown',
-  }));
+  const mappedHistory = history.map((h: any, i: number) => {
+    const date = new Date(h.created_at);
+    const dateStr = isNaN(date.getTime()) ? 'Unknown' : date.toLocaleDateString();
+    return {
+      level: mapLevel(h.level ?? 'green'),
+      label: h.level?.charAt(0).toUpperCase() + h.level?.slice(1) || 'Low Risk',
+      date: dateStr,
+    };
+  });
 
   return (
     <View style={styles.container}>
@@ -297,8 +299,8 @@ export default function RiskDetailScreen() {
               return (
                 <View key={i} style={styles.historyRow}>
                   <View style={[styles.historyDot, { backgroundColor: hColors.color }]} />
-                  <Text style={styles.historyDate}>{new Date(h.timestamp).toLocaleDateString()}</Text>
-                  <RiskPill level={h.riskLevel} size="sm" />
+                  <Text style={styles.historyDate}>{h.date}</Text>
+                  <RiskPill level={h.level} size="sm" />
                 </View>
               );
             })}

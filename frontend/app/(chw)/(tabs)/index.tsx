@@ -85,6 +85,7 @@ const PatientCard = memo(({
   const lastActiveStr = useMemo(() => {
     if (!patient.lastCheckIn) return 'Never checked in';
     const date = new Date(patient.lastCheckIn);
+    if (isNaN(date.getTime())) return 'Never checked in';
     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
       + ' · ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }, [patient.lastCheckIn]);

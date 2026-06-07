@@ -339,7 +339,6 @@ export default function AnemiaScanScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.resultCard}>
-            {/* Eye icon */}
             <View style={[styles.resultIconBg, { 
               backgroundColor: pallorResult === 'Normal' 
                 ? Colors.riskLow
@@ -347,7 +346,13 @@ export default function AnemiaScanScreen() {
                   ? Colors.riskWatch
                   : Colors.riskActNow
             }]}>
-              <Text style={styles.resultIcon}>👁</Text>
+              <Eye size={40} color={
+                pallorResult === 'Normal'
+                  ? Colors.success
+                  : pallorResult === 'Mild Anaemia'
+                    ? Colors.warning
+                    : Colors.danger
+              } />
             </View>
 
             {/* Result */}

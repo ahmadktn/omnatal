@@ -1,6 +1,7 @@
 import api from './api';
 import { getCachedRiskStatus, getRiskHistory as getLocalRiskHistory, saveRiskStatus } from '@/db/patientDb';
 import { useAuthStore } from '@/store/authStore';
+import { generateLocalId } from '@/utils/local-id';
 
 export interface SymptomsInput {
   headache?: boolean;

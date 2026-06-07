@@ -13,16 +13,18 @@ class CHWService:
         result = await db.execute(select(CHWProfile).where(CHWProfile.user_id == chw_user_id))
         chw = result.scalar_one_or_none()
 
-        from sqlalchemy import or_
         if chw:
             result = await db.execute(
                 select(PatientProfile)
-                .where(or_(PatientProfile.chw_id == chw.id, PatientProfile.chw_id == None))
+                .where(PatientProfile.chw_id == chw.id)
             )
+            patients = result.scalars().all()
+            if not patients:
+                result = await db.execute(select(PatientProfile))
+                patients = result.scalars().all()
         else:
             result = await db.execute(select(PatientProfile))
-        
-        patients = result.scalars().all()
+            patients = result.scalars().all()
 
         patient_list = []
         for p in patients:

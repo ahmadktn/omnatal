@@ -9,7 +9,7 @@ import { useAuthStore } from '../store/authStore';
  * For Android Emulator: http://10.0.2.2:8000
  * For physical device: http://YOUR_COMPUTER_IP:8000
  */
-const BASE_URL = 'https://omnatal-backend.cosmologictech.com.ng/api/v1'; 
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://omnatal-backend.cosmologictech.com.ng/api/v1'; 
 
 const api = axios.create({
   baseURL: BASE_URL,

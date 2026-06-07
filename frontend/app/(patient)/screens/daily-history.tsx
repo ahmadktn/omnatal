@@ -91,11 +91,14 @@ export default function DailyHistoryScreen() {
         allEvents.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
         allEvents.forEach(event => {
-          const dateStr = new Date(event.timestamp).toLocaleDateString('en-GB', {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-          });
+          const date = new Date(event.timestamp);
+          const dateStr = isNaN(date.getTime())
+            ? 'Unknown date'
+            : date.toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              });
           if (!grouped[dateStr]) {
             grouped[dateStr] = {
               date: dateStr,
@@ -223,19 +226,25 @@ export default function DailyHistoryScreen() {
               {/* Expanded Content */}
               {isExpanded && (
                 <View style={styles.dayContent}>
-                  {day.events.map((event: any, idx: number) => (
-                    <View key={idx} style={styles.dayRow}>
-                      <Text style={styles.dayRowIcon}>
-                        {event.type === 'checkin' ? '🎙' : event.type === 'bp_scan' ? '💓' : event.type === 'anemia_scan' ? '👁' : event.type === 'clinical' ? '🏥' : '📊'}
-                      </Text>
-                      <View style={styles.dayRowText}>
-                        <Text style={styles.dayRowTitle}>{event.title}</Text>
-                        <Text style={styles.dayRowSub}>{event.summary}</Text>
-                        <Text style={styles.dayRowTime}>{new Date(event.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                  {day.events.map((event: any, idx: number) => {
+                    const rowDate = new Date(event.timestamp);
+                    const rowTimeStr = isNaN(rowDate.getTime())
+                      ? '--:--'
+                      : rowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    return (
+                      <View key={idx} style={styles.dayRow}>
+                        <Text style={styles.dayRowIcon}>
+                          {event.type === 'checkin' ? '🎙' : event.type === 'bp_scan' ? '💓' : event.type === 'anemia_scan' ? '👁' : event.type === 'clinical' ? '🏥' : '📊'}
+                        </Text>
+                        <View style={styles.dayRowText}>
+                          <Text style={styles.dayRowTitle}>{event.title}</Text>
+                          <Text style={styles.dayRowSub}>{event.summary}</Text>
+                          <Text style={styles.dayRowTime}>{rowTimeStr}</Text>
+                        </View>
+                        <RiskPill level={event.riskLevel} size="sm" />
                       </View>
-                      <RiskPill level={event.riskLevel} size="sm" />
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               )}
             </View>

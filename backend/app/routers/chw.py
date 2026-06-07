@@ -60,15 +60,24 @@ async def get_chw_alerts(
             .where(AlertLog.chw_id == chw.id)
             .order_by(desc(AlertLog.created_at))
         )
+        alerts_rows = result.all()
+        if not alerts_rows:
+            result = await db.execute(
+                select(AlertLog, PatientProfile.full_name)
+                .join(PatientProfile, AlertLog.patient_id == PatientProfile.id)
+                .order_by(desc(AlertLog.created_at))
+            )
+            alerts_rows = result.all()
     else:
         result = await db.execute(
             select(AlertLog, PatientProfile.full_name)
             .join(PatientProfile, AlertLog.patient_id == PatientProfile.id)
             .order_by(desc(AlertLog.created_at))
         )
+        alerts_rows = result.all()
     
     alerts = []
-    for alert, patient_name in result.all():
+    for alert, patient_name in alerts_rows:
         alerts.append({
             "id": str(alert.id),
             "type": "alert" if alert.type == "red_alert" else "info",

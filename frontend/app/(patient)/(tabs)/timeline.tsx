@@ -27,6 +27,7 @@ import { RiskLevel } from '@/types';
 import { getRiskHistory } from '@/services/riskService';
 import { BarChart2, TrendingUp, Mic, Sparkles } from 'lucide-react-native';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
+import Svg, { Rect, Text as SvgText, Path, Circle } from 'react-native-svg';
 
 const { width } = Dimensions.get('window');
 
@@ -54,54 +55,54 @@ const RiskChart = memo(({ points }: { points: any[] }) => {
   const bandHeight = chartHeight / 3;
 
   const chartPoints = points.map((p, i) => {
-    const x = (i / (points.length - 1)) * chartWidth;
+    const x = points.length > 1 ? (i / (points.length - 1)) * chartWidth : chartWidth / 2;
     const y = chartHeight - (p.level / 2) * chartHeight - bandHeight / 2;
     return { x, y, ...p };
   });
 
-  const pathD = chartPoints.map((p, i) =>
-    `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`
-  ).join(' ');
+  const pathD = chartPoints.length > 0
+    ? chartPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
+    : '';
 
   return (
     <View>
-      <svg width={chartWidth} height={chartHeight + 24} style={{ overflow: 'visible' }}>
+      <Svg width={chartWidth} height={chartHeight + 24} style={{ overflow: 'visible' }}>
         {/* Risk bands */}
-        <rect x={0} y={0} width={chartWidth} height={bandHeight}
+        <Rect x={0} y={0} width={chartWidth} height={bandHeight}
           fill={Colors.danger} opacity={0.08} rx={4} />
-        <rect x={0} y={bandHeight} width={chartWidth} height={bandHeight}
+        <Rect x={0} y={bandHeight} width={chartWidth} height={bandHeight}
           fill={Colors.warning} opacity={0.08} />
-        <rect x={0} y={bandHeight * 2} width={chartWidth} height={bandHeight}
+        <Rect x={0} y={bandHeight * 2} width={chartWidth} height={bandHeight}
           fill={Colors.success} opacity={0.08} rx={4} />
 
         {/* Labels */}
-        <text x={chartWidth + 4} y={bandHeight / 2 + 4}
-          fontSize={9} fill={Colors.danger} fontFamily="Inter_500Medium">ACT</text>
-        <text x={chartWidth + 4} y={bandHeight * 1.5 + 4}
-          fontSize={9} fill={Colors.warning} fontFamily="Inter_500Medium">WATCH</text>
-        <text x={chartWidth + 4} y={bandHeight * 2.5 + 4}
-          fontSize={9} fill={Colors.success} fontFamily="Inter_500Medium">LOW</text>
+        <SvgText x={chartWidth + 4} y={bandHeight / 2 + 4}
+          fontSize={9} fill={Colors.danger} fontFamily="Inter_500Medium">ACT</SvgText>
+        <SvgText x={chartWidth + 4} y={bandHeight * 1.5 + 4}
+          fontSize={9} fill={Colors.warning} fontFamily="Inter_500Medium">WATCH</SvgText>
+        <SvgText x={chartWidth + 4} y={bandHeight * 2.5 + 4}
+          fontSize={9} fill={Colors.success} fontFamily="Inter_500Medium">LOW</SvgText>
 
         {/* Line */}
-        <path d={pathD} fill="none" stroke={Colors.primary}
+        <Path d={pathD} fill="none" stroke={Colors.primary}
           strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
 
         {/* Points */}
         {chartPoints.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r={5}
+          <Circle key={i} cx={p.x} cy={p.y} r={5}
             fill={p.level === 0 ? Colors.success : p.level === 1 ? Colors.warning : Colors.danger}
             stroke={Colors.surface} strokeWidth={2} />
         ))}
 
         {/* Week labels */}
         {chartPoints.map((p, i) => (
-          <text key={i} x={p.x} y={chartHeight + 16}
+          <SvgText key={i} x={p.x} y={chartHeight + 16}
             textAnchor="middle" fontSize={10}
             fill={Colors.textMuted} fontFamily="Inter_400Regular">
             W{p.week}
-          </text>
+          </SvgText>
         ))}
-      </svg>
+      </Svg>
     </View>
   );
 });
@@ -124,16 +125,18 @@ export default function TimelineScreen() {
         const data = Array.isArray(history) ? history : [];
         
         // Map to timeline events
-        const mapped = data.map((item: any, i: number) => ({
-          id: item.id ?? i.toString(),
-          type: 'risk_change',
-          title: 'Risk Evaluation',
-          summary: item.explanation ?? 'Risk level updated',
-          level: mapLevel(item.level ?? 'green'),
-          time: item.created_at
-            ? new Date(item.created_at).toLocaleDateString()
-            : 'Unknown',
-        }));
+        const mapped = data.map((item: any, i: number) => {
+          const eventDate = new Date(item.created_at);
+          const eventDateStr = isNaN(eventDate.getTime()) ? 'Unknown' : eventDate.toLocaleDateString();
+          return {
+            id: item.id ?? i.toString(),
+            type: 'risk_change',
+            title: 'Risk Evaluation',
+            summary: item.explanation ?? 'Risk level updated',
+            level: mapLevel(item.level ?? 'green'),
+            time: eventDateStr,
+          };
+        });
         setEvents(mapped);
 
         // Map to chart points

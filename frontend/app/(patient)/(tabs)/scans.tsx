@@ -25,6 +25,8 @@ import { Routes } from '@/constants/routes';
 import { getRiskHistory } from '@/services/riskService';
 import { getBPHistory, getAnemiaHistory } from '@/db/patientDb';
 import { useAuthStore } from '@/store/authStore';
+import { patientService } from '@/services/patientService';
+import { Activity, Eye, FileText, SearchX } from 'lucide-react-native';
 
 export default function ScansScreen() {
   const router = useRouter();
@@ -37,6 +39,8 @@ export default function ScansScreen() {
   useEffect(() => {
     const load = async () => {
       try {
+        await patientService.pullSync().catch(console.error);
+        
         const history = await getRiskHistory();
         const data = Array.isArray(history) 
           ? history 
@@ -76,7 +80,7 @@ export default function ScansScreen() {
           style={styles.scanCard}
         >
           <View style={[styles.scanIconBg, { backgroundColor: Colors.riskActNow }]}>
-            <Text style={styles.scanEmoji}>💓</Text>
+            <Activity size={26} color={Colors.surface} />
           </View>
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Blood Pressure Scan</Text>
@@ -85,7 +89,14 @@ export default function ScansScreen() {
           </View>
           <View style={styles.scanMeta}>
             <Text style={styles.scanValue}>{latestBp ? `${latestBp.systolic}/${latestBp.diastolic}` : '--/--'}</Text>
-            <Text style={styles.scanDate}>{latestBp ? new Date(latestBp.timestamp).toLocaleDateString() : 'No scans'}</Text>
+            <Text style={styles.scanDate}>
+              {latestBp
+                ? (() => {
+                    const date = new Date(latestBp.timestamp);
+                    return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
+                  })()
+                : 'No scans'}
+            </Text>
             <Text style={styles.arrow}>›</Text>
           </View>
         </TouchableOpacity>
@@ -97,7 +108,7 @@ export default function ScansScreen() {
           style={styles.scanCard}
         >
           <View style={[styles.scanIconBg, { backgroundColor: Colors.riskWatch }]}>
-            <Text style={styles.scanEmoji}>👁</Text>
+            <Eye size={26} color={Colors.surface} />
           </View>
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Anemia Scan</Text>
@@ -106,7 +117,14 @@ export default function ScansScreen() {
           </View>
           <View style={styles.scanMeta}>
             <Text style={styles.scanValue}>{latestAnemia ? latestAnemia.level : '--'}</Text>
-            <Text style={styles.scanDate}>{latestAnemia ? new Date(latestAnemia.timestamp).toLocaleDateString() : 'No scans'}</Text>
+            <Text style={styles.scanDate}>
+              {latestAnemia
+                ? (() => {
+                    const date = new Date(latestAnemia.timestamp);
+                    return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
+                  })()
+                : 'No scans'}
+            </Text>
             <Text style={styles.arrow}>›</Text>
           </View>
         </TouchableOpacity>
@@ -123,7 +141,7 @@ export default function ScansScreen() {
         ) : scanHistory.length === 0 ? (
           <View style={{ padding: 32,
             alignItems: 'center', gap: 12 }}>
-            <Text style={{ fontSize: 48 }}>🔬</Text>
+            <SearchX size={48} color={Colors.textMuted} />
             <Text style={{
               fontFamily: FontFamily.semiBold,
               fontSize: FontSize.base,
@@ -145,17 +163,19 @@ export default function ScansScreen() {
             <Card key={i} 
               style={styles.historyCard} 
               variant="outlined">
-              <Text style={styles.histItemIcon}>
-                📊
-              </Text>
+              <View style={styles.histItemIcon}>
+                <FileText size={22} color={Colors.primary} />
+              </View>
               <View style={styles.histItemText}>
                 <Text style={styles.histItemTitle}>
                   Risk Evaluation
                 </Text>
                 <Text style={styles.histItemDate}>
                   {item.created_at
-                    ? new Date(item.created_at)
-                        .toLocaleDateString()
+                    ? (() => {
+                        const date = new Date(item.created_at);
+                        return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
+                      })()
                     : 'Unknown date'}
                 </Text>
               </View>

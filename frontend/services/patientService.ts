@@ -191,6 +191,9 @@ export const patientService = {
    */
   async pullSync(lastSyncedAt?: string) {
     try {
+      const user = useAuthStore.getState().user;
+      if (!user) return null;
+
       const response = await api.get('/sync/pull', {
         params: { last_synced_at: lastSyncedAt }
       });
@@ -202,7 +205,7 @@ export const patientService = {
         await patientDb.saveClinicalReading({
           id: r.id,
           localId: r.local_id || r.id,
-          patientId: r.patient_id,
+          patientId: r.patient_id || user.id,
           chwId: r.chw_id,
           bpSystolic: r.bp_systolic,
           bpDiastolic: r.bp_diastolic,
@@ -220,25 +223,25 @@ export const patientService = {
       for (const s of scans) {
         const res = s.result;
         if (s.type === 'fingertip_ppg') {
-          await patientDb.saveBPScan(s.patient_id, {
+          await patientDb.saveBPScan(user.id, {
             localId: s.local_id,
-            patientId: s.patient_id,
+            patientId: user.id,
             systolic: res.systolic,
             diastolic: res.diastolic,
-            heartRate: res.heartRate,
-            riskFlag: res.riskFlag,
-            summary: res.summary,
+            heartRate: res.heartRate || res.heart_rate || 72,
+            riskFlag: res.riskFlag || res.risk_flag || 'green',
+            summary: res.summary || 'Normal Signal',
             timestamp: s.client_created_at,
             synced: true
           });
         } else {
-          await patientDb.saveAnemiaScan(s.patient_id, {
+          await patientDb.saveAnemiaScan(user.id, {
             localId: s.local_id,
-            patientId: s.patient_id,
-            level: res.level,
-            confidence: res.confidence,
-            riskFlag: res.riskFlag,
-            summary: res.summary,
+            patientId: user.id,
+            level: res.level || 'normal',
+            confidence: res.confidence || 0.85,
+            riskFlag: res.riskFlag || res.risk_flag || 'green',
+            summary: res.summary || 'Normal Colour',
             timestamp: s.client_created_at,
             synced: true
           });
@@ -247,36 +250,35 @@ export const patientService = {
 
       // 3. Save checkins
       for (const c of checkins) {
-        await patientDb.saveCheckIn(c.patient_id, {
+        await patientDb.saveCheckIn(user.id, {
           localId: c.local_id,
-          patientId: c.patient_id,
+          patientId: user.id,
           type: c.source,
-          summary: '', // Summary might need to be re-generated or saved
-          riskLevel: 'green',
+          summary: c.summary || 'Daily check-in completed',
+          riskLevel: c.risk_level || c.riskLevel || 'green',
           transcript: c.raw_transcript,
-          symptoms: c.symptoms,
+          symptoms: c.symptoms || {},
           timestamp: c.client_created_at,
           synced: true
         });
       }
 
-        // 4. Update latest risk status
-        if (latest_risk_level) {
-          usePatientStore.getState().setRiskStatus({
-            level: latest_risk_level as any,
-            summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
-            factors: [],
-            timestamp: new Date().toISOString(),
-            lastUpdated: 'Just now'
-          });
-        }
+      // 4. Update latest risk status
+      if (latest_risk_level) {
+        usePatientStore.getState().setRiskStatus({
+          level: latest_risk_level as any,
+          summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
+          factors: [],
+          timestamp: new Date().toISOString(),
+          lastUpdated: 'Just now'
+        });
+      }
 
-        // 5. Reload all local data into store for UI
-        const user = useAuthStore.getState().user;
-        if (user) await this.loadLocalData(user.id);
+      // 5. Reload all local data into store for UI
+      await this.loadLocalData(user.id);
 
-        return response.data;
-        } catch (error) {
+      return response.data;
+    } catch (error) {
       console.error('Failed to pull sync:', error);
       throw error;
     }

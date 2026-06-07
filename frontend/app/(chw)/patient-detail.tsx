@@ -109,9 +109,11 @@ export default function PatientDetailScreen() {
     );
   }
 
-  const lastCheckInStr = patient.timeline?.[0] 
-    ? new Date(patient.timeline[0].timestamp).toLocaleDateString()
-    : 'No activity';
+  const lastCheckInStr = useMemo(() => {
+    if (!patient?.timeline?.[0]?.timestamp) return 'No activity';
+    const date = new Date(patient.timeline[0].timestamp);
+    return isNaN(date.getTime()) ? 'No activity' : date.toLocaleDateString();
+  }, [patient?.timeline]);
 
   return (
     <View style={styles.container}>
@@ -220,6 +222,8 @@ export default function PatientDetailScreen() {
                 return Heart;
               };
               const Icon = getIcon(e.type, e.icon);
+              const eventDate = new Date(e.timestamp);
+              const eventDateStr = isNaN(eventDate.getTime()) ? 'Unknown time' : eventDate.toLocaleString();
               return (
                 <Card key={i} style={styles.eventCard} variant="outlined">
                   <View style={styles.eventRow}>
@@ -229,7 +233,7 @@ export default function PatientDetailScreen() {
                     <View style={styles.eventText}>
                       <Text style={styles.eventTitle}>{e.title}</Text>
                       <Text style={styles.eventSub}>{e.summary}</Text>
-                      <Text style={styles.eventTime}>{new Date(e.timestamp).toLocaleString()}</Text>
+                      <Text style={styles.eventTime}>{eventDateStr}</Text>
                     </View>
                     <RiskPill level={e.level as RiskLevel} size="sm" />
                   </View>
@@ -254,6 +258,8 @@ export default function PatientDetailScreen() {
                 return Heart;
               };
               const Icon = getIcon(e.type, e.icon);
+              const eventDate = new Date(e.timestamp);
+              const eventDateStr = isNaN(eventDate.getTime()) ? 'Unknown time' : eventDate.toLocaleString();
               return (
                 <View key={i} style={styles.timelineRow}>
                   <View style={styles.timelineLine}>
@@ -268,7 +274,7 @@ export default function PatientDetailScreen() {
                       <Text style={styles.eventTitle}>{e.title}</Text>
                     </View>
                     <Text style={styles.eventSub}>{e.summary}</Text>
-                    <Text style={styles.eventTime}>{new Date(e.timestamp).toLocaleString()}</Text>
+                    <Text style={styles.eventTime}>{eventDateStr}</Text>
                   </Card>
                 </View>
               );
@@ -283,6 +289,8 @@ export default function PatientDetailScreen() {
             {patient.timeline.filter((e: any) => e.type.includes('scan')).map((s: any, i: number) => {
                const Icon = s.type === 'bp_scan' ? Activity : Eye;
                const ec = getRiskColors(s.level as RiskLevel);
+               const scanDate = new Date(s.timestamp);
+               const scanDateStr = isNaN(scanDate.getTime()) ? 'Unknown date' : scanDate.toLocaleDateString();
                return (
                 <Card key={i} style={styles.scanRow} variant="outlined">
                   <View style={[styles.scanIconWrap, { backgroundColor: ec.color + '15' }]}>
@@ -290,7 +298,7 @@ export default function PatientDetailScreen() {
                   </View>
                   <View style={styles.scanText}>
                     <Text style={styles.eventTitle}>{s.summary}</Text>
-                    <Text style={styles.eventTime}>{new Date(s.timestamp).toLocaleDateString()}</Text>
+                    <Text style={styles.eventTime}>{scanDateStr}</Text>
                   </View>
                   <RiskPill level={s.level as RiskLevel} size="sm" />
                 </Card>
@@ -303,15 +311,19 @@ export default function PatientDetailScreen() {
         {activeTab === 'Clinical' && (
           <View style={styles.tabContent}>
             <Text style={styles.sectionTitle}>Clinical Readings</Text>
-            {patient.timeline.filter((e: any) => e.type === 'clinical').map((r: any, i: number) => (
-              <Card key={i} style={styles.clinicalCard}>
-                <View style={styles.clinicalHeader}>
-                  <ClipboardList size={18} color={Colors.primary} style={{ marginRight: 8 }} />
-                  <Text style={styles.clinicalDate}>{new Date(r.timestamp).toLocaleDateString()}</Text>
-                </View>
-                <Text style={styles.clinicalValue}>{r.summary}</Text>
-              </Card>
-            ))}
+            {patient.timeline.filter((e: any) => e.type === 'clinical').map((r: any, i: number) => {
+              const clinicalDate = new Date(r.timestamp);
+              const clinicalDateStr = isNaN(clinicalDate.getTime()) ? 'Unknown date' : clinicalDate.toLocaleDateString();
+              return (
+                <Card key={i} style={styles.clinicalCard}>
+                  <View style={styles.clinicalHeader}>
+                    <ClipboardList size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+                    <Text style={styles.clinicalDate}>{clinicalDateStr}</Text>
+                  </View>
+                  <Text style={styles.clinicalValue}>{r.summary}</Text>
+                </Card>
+              );
+            })}
             {patient.timeline.filter((e: any) => e.type === 'clinical').length === 0 && (
               <Text style={{ textAlign: 'center', color: Colors.textMuted, marginTop: 20 }}>
                 No clinical readings recorded yet.

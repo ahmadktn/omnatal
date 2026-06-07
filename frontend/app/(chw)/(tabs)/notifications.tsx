@@ -15,7 +15,9 @@ import Animated, { FadeInUp } from 'react-native-reanimated';
 import { chwService } from '@/services/chwService';
 
 const formatTime = (dateStr: string) => {
+  if (!dateStr) return 'Never checked in';
   const date = new Date(dateStr);
+  if (isNaN(date.getTime())) return 'Never checked in';
   const now = new Date();
   const diffInMs = now.getTime() - date.getTime();
   const diffInMins = Math.floor(diffInMs / (1000 * 60));

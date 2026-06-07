@@ -26,6 +26,7 @@ import { getLatestRisk, getRiskHistory } from '@/services/riskService';
 import { getProfile } from '@/services/patientService';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
+import { patientService } from '@/services/patientService';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import {
   Bell,
@@ -129,6 +130,9 @@ export default function HomeScreen() {
     const loadData = async () => {
       if (!user?.id) return;
       try {
+        // First pull the latest data from the backend
+        await patientService.pullSync().catch(console.error);
+
         const [risk, profile, hist, bpHistory, anemiaHistory] = await Promise.all([
           getLatestRisk(),
           getProfile(),
@@ -162,18 +166,25 @@ export default function HomeScreen() {
 
   const lastBP = useMemo(() => {
     if (!lastBPData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
+    const date = new Date(lastBPData.timestamp);
+    const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
     return {
       value: `${lastBPData.systolic}/${lastBPData.diastolic}`,
-      time: new Date(lastBPData.timestamp).toLocaleDateString(),
+      time: dateStr,
       level: mapLevel(lastBPData.riskFlag) as RiskLevel,
     };
   }, [lastBPData, mapLevel]);
 
   const lastAnemia = useMemo(() => {
     if (!lastAnemiaData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
+    const date = new Date(lastAnemiaData.timestamp);
+    const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
+    const formattedVal = lastAnemiaData.level
+      ? lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' ')
+      : '—';
     return {
-      value: lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' '),
-      time: new Date(lastAnemiaData.timestamp).toLocaleDateString(),
+      value: formattedVal,
+      time: dateStr,
       level: mapLevel(lastAnemiaData.riskFlag) as RiskLevel,
     };
   }, [lastAnemiaData, mapLevel]);
@@ -260,7 +271,10 @@ export default function HomeScreen() {
               <View style={styles.heroFooter}>
                 <Text style={[styles.heroUpdated, { color: riskColors.text + 'AA' }]}>
                   {riskData?.created_at
-                    ? `Updated ${new Date(riskData.created_at).toLocaleString()}`
+                    ? (() => {
+                        const date = new Date(riskData.created_at);
+                        return isNaN(date.getTime()) ? 'No evaluations yet' : `Updated ${date.toLocaleString()}`;
+                      })()
                     : 'No evaluations yet'}
                 </Text>
                 <View style={[styles.heroLink, { borderColor: riskColors.text + '30' }]}>

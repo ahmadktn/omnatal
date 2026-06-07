@@ -61,12 +61,21 @@ export default function NotificationsScreen() {
         const anemia = await getAnemiaHistory(user.id, 5);
         const notifs: any[] = [];
         bp.forEach((b: any) => {
-          notifs.push({ id: `bp_${b.timestamp}`, type: 'result', icon: '💓', title: 'BP Scan Result Ready', message: `Your latest BP reading is ${b.systolic}/${b.diastolic} mmHg.`, time: new Date(b.timestamp).toLocaleString(), read: true, route: Routes.bpScan });
+          const date = new Date(b.timestamp);
+          const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleString();
+          notifs.push({ id: `bp_${b.timestamp}`, type: 'result', icon: '💓', title: 'BP Scan Result Ready', message: `Your latest BP reading is ${b.systolic}/${b.diastolic} mmHg.`, time: dateStr, read: true, route: Routes.bpScan });
         });
         anemia.forEach((a: any) => {
-          notifs.push({ id: `anemia_${a.timestamp}`, type: 'result', icon: '👁', title: 'Anemia Scan Result', message: `Your anemia scan shows ${a.level} results.`, time: new Date(a.timestamp).toLocaleString(), read: true, route: Routes.anemiaScan });
+          const date = new Date(a.timestamp);
+          const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleString();
+          const levelLabel = a.level ? a.level.replace('_', ' ') : 'normal';
+          notifs.push({ id: `anemia_${a.timestamp}`, type: 'result', icon: '👁', title: 'Anemia Scan Result', message: `Your anemia scan shows ${levelLabel} results.`, time: dateStr, read: true, route: Routes.anemiaScan });
         });
-        notifs.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+        notifs.sort((a, b) => {
+          const tA = new Date(a.time).getTime();
+          const tB = new Date(b.time).getTime();
+          return (isNaN(tB) ? 0 : tB) - (isNaN(tA) ? 0 : tA);
+        });
         setHistoryNotifs(notifs);
       } catch {}
     };

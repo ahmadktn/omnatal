@@ -130,8 +130,12 @@ export default function HealthCardScreen() {
   const fullName = profile?.full_name ?? user?.fullName ?? 'Patient';
   const weeksPregnant = profile?.gestational_week ?? (user as any)?.weeksPregnant ?? 0;
   const currentRiskLevel = mapLevel(riskData?.level ?? 'green');
+  
   const riskUpdatedText = riskData?.created_at
-    ? new Date(riskData.created_at).toLocaleString()
+    ? (() => {
+        const date = new Date(riskData.created_at);
+        return isNaN(date.getTime()) ? 'Not yet evaluated' : date.toLocaleString();
+      })()
     : 'Not yet evaluated';
 
   return (
@@ -197,7 +201,10 @@ export default function HealthCardScreen() {
               <>
                 <DataRow label="Blood Pressure" value={`${latestBP.systolic} / ${latestBP.diastolic} mmHg`} />
                 <DataRow label="Heart Rate" value={`${latestBP.heartRate} bpm`} />
-                <DataRow label="Date" value={new Date(latestBP.timestamp).toLocaleString()} />
+                <DataRow label="Date" value={(() => {
+                  const date = new Date(latestBP.timestamp);
+                  return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleString();
+                })()} />
               </>
             ) : (
               <Text style={styles.noData}>No records found</Text>
@@ -212,7 +219,10 @@ export default function HealthCardScreen() {
             {latestAnemia ? (
               <>
                 <DataRow label="Result" value={latestAnemia.level.toUpperCase()} />
-                <DataRow label="Date" value={new Date(latestAnemia.timestamp).toLocaleString()} />
+                <DataRow label="Date" value={(() => {
+                  const date = new Date(latestAnemia.timestamp);
+                  return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleString();
+                })()} />
               </>
             ) : (
               <Text style={styles.noData}>No records found</Text>
@@ -228,7 +238,10 @@ export default function HealthCardScreen() {
               <>
                 <DataRow label="Mode" value={latestCheckIn.type.toUpperCase()} />
                 <DataRow label="Summary" value={latestCheckIn.summary || 'Completed'} />
-                <DataRow label="Date" value={new Date(latestCheckIn.timestamp).toLocaleString()} />
+                <DataRow label="Date" value={(() => {
+                  const date = new Date(latestCheckIn.timestamp);
+                  return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleString();
+                })()} />
               </>
             ) : (
               <Text style={styles.noData}>No records found</Text>
