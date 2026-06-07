@@ -68,7 +68,7 @@ class SyncService:
                     gest_week = item.gestational_week_at_scan or gest_week
 
             # Sync Risk Events (Patient only)
-            for item in data.risk_events:
+            # for item in data.risk_events:
                 # ... rest of the code for risk events ...
 
             # Sync Risk Events (Patient only)
