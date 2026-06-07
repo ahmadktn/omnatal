@@ -36,7 +36,7 @@ class VoiceService {
     return response.data;
   }
 
-  async finalize(session_id: string, patient_id: string, local_id: string): Promise<any> {
+  async finalize(session_id: string, patient_id: string, local_id: string): Promise<{ status: string; checkin_id: string; symptoms: any }> {
     const response = await api.post(`/voice/${session_id}/finalize`, {
       patient_id,
       local_id

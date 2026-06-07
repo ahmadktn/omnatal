@@ -1,5 +1,6 @@
 import { getDatabase } from './schema';
 import {
+  Patient,
   RiskStatus,
   BPScanResult,
   AnemiaScanResult,
@@ -21,17 +22,18 @@ export const saveRiskStatus = async (
     await db.runAsync(
       `INSERT OR REPLACE INTO risk_events 
        (id, patient_id, level, summary, factors, 
-        action_card, trigger_sources, timestamp, 
+        action_card, trigger_sources, monitors, timestamp, 
         last_updated, synced, local_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       [
-        data.id,
+        data.id ?? localId,        // ← safe fallback: never undefined
         patientId,
         data.level,
         data.summary,
         JSON.stringify(data.factors),
-        data.action_card,
+        JSON.stringify(data.action_card),
         JSON.stringify(data.trigger_sources),
+        JSON.stringify((data as any).monitors || {}),
         data.timestamp,
         data.last_updated,
         localId,
@@ -44,7 +46,7 @@ export const saveRiskStatus = async (
 
 export const getCachedRiskStatus = async (
   patientId: string
-): Promise<RiskStatus | null> => {
+): Promise<any | null> => {
   try {
     const db = getDatabase();
     const row = await db.getFirstAsync<any>(
@@ -59,6 +61,9 @@ export const getCachedRiskStatus = async (
       level: row.level,
       summary: row.summary,
       factors: JSON.parse(row.factors || '[]'),
+      action_card: JSON.parse(row.action_card || '{}'),
+      trigger_sources: JSON.parse(row.trigger_sources || '[]'),
+      monitors: JSON.parse(row.monitors || '{}'),
       timestamp: row.timestamp,
       lastUpdated: row.last_updated,
     };
@@ -71,7 +76,7 @@ export const getCachedRiskStatus = async (
 export const getRiskHistory = async (
   patientId: string,
   limit = 10
-): Promise<RiskStatus[]> => {
+): Promise<any[]> => {
   try {
     const db = getDatabase();
     const rows = await db.getAllAsync<any>(
@@ -85,6 +90,9 @@ export const getRiskHistory = async (
       level: row.level,
       summary: row.summary,
       factors: JSON.parse(row.factors || '[]'),
+      action_card: JSON.parse(row.action_card || '{}'),
+      trigger_sources: JSON.parse(row.trigger_sources || '[]'),
+      monitors: JSON.parse(row.monitors || '{}'),
       timestamp: row.timestamp,
       lastUpdated: row.last_updated,
     }));
@@ -102,7 +110,7 @@ export const saveBPScan = async (
 ): Promise<void> => {
   try {
     const db = getDatabase();
-    const localId = `bp_${Date.now()}`;
+    const localId = data.localId || `bp_${Date.now()}`;
     await db.runAsync(
       `INSERT OR REPLACE INTO bp_scans
        (id, patient_id, systolic, diastolic, 
@@ -164,7 +172,7 @@ export const saveAnemiaScan = async (
 ): Promise<void> => {
   try {
     const db = getDatabase();
-    const localId = `anemia_${Date.now()}`;
+    const localId = data.localId || `anemia_${Date.now()}`;
     await db.runAsync(
       `INSERT OR REPLACE INTO anemia_scans
        (id, patient_id, level, confidence,
@@ -224,7 +232,7 @@ export const saveCheckIn = async (
 ): Promise<void> => {
   try {
     const db = getDatabase();
-    const localId = `checkin_${Date.now()}`;
+    const localId = data.localId || `checkin_${Date.now()}`;
     await db.runAsync(
       `INSERT OR REPLACE INTO checkins
        (id, patient_id, source, summary,
@@ -340,3 +348,70 @@ export const getClinicalReadings = async (
     return [];
   }
 };
+
+// ── Patients ──────────────────────────────────────
+
+export const savePatient = async (patient: Patient): Promise<void> => {
+  try {
+    const db = getDatabase();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO patients 
+       (id, full_name, phone_number, role, age, weeks_pregnant, 
+        previous_pregnancies, previous_deliveries, had_heavy_bleeding, 
+        had_high_bp, checkin_preference, chw_id, emergency_contact_name, 
+        emergency_contact_phone, emergency_contact_relationship, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [
+        patient.id,
+        patient.fullName,
+        patient.phoneNumber,
+        patient.role,
+        patient.age,
+        patient.gestationalWeek,
+        patient.gravida,
+        patient.parity,
+        patient.priorPph ? 1 : 0,
+        patient.priorPreeclampsia ? 1 : 0,
+        patient.checkInPreference,
+        patient.chw_id || null,
+        patient.kinName,
+        patient.kinPhone,
+        patient.kinRelationship,
+      ]
+    );
+  } catch (error) {
+    console.error('savePatient error:', error);
+  }
+};
+
+export const getPatient = async (id: string): Promise<Patient | null> => {
+  try {
+    const db = getDatabase();
+    const row = await db.getFirstAsync<any>(
+      'SELECT * FROM patients WHERE id = ?',
+      [id]
+    );
+    if (!row) return null;
+    return {
+      id: row.id,
+      fullName: row.full_name,
+      phoneNumber: row.phone_number,
+      role: row.role as any,
+      age: row.age,
+      gestationalWeek: row.weeks_pregnant,
+      gravida: row.previous_pregnancies,
+      parity: row.previous_deliveries,
+      priorPph: row.had_heavy_bleeding === 1,
+      priorPreeclampsia: row.had_high_bp === 1,
+      priorGestaHtn: row.had_high_bp === 1, // Mapping both to high bp for now
+      kinName: row.emergency_contact_name,
+      kinPhone: row.emergency_contact_phone,
+      kinRelationship: row.emergency_contact_relationship,
+      checkInPreference: row.checkin_preference as any,
+    };
+  } catch (error) {
+    console.error('getPatient error:', error);
+    return null;
+  }
+};
+

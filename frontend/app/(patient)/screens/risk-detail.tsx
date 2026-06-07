@@ -47,6 +47,21 @@ const ADVICE = {
   },
 };
 
+const MonitorBadge = memo(({ label, status, icon }: { label: string, status: string, icon: string }) => {
+  const colors = getRiskColors(status === 'low' ? 'low' : status === 'yellow' ? 'watch' : 'act_now');
+  return (
+    <View style={[styles.monitorBadge, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+      <Text style={styles.monitorIconMini}>{icon}</Text>
+      <View>
+        <Text style={styles.monitorLabelMini}>{label}</Text>
+        <Text style={[styles.monitorStatusMini, { color: colors.text }]}>
+          {status === 'low' ? 'Stable' : status === 'yellow' ? 'Elevated' : 'Critical'}
+        </Text>
+      </View>
+    </View>
+  );
+});
+
 export default function RiskDetailScreen() {
   const router = useRouter();
   
@@ -224,6 +239,12 @@ export default function RiskDetailScreen() {
         <View style={[styles.hero, { backgroundColor: riskColors.bg }]}>
           <RiskPill level={mappedLevel} size="lg" />
           <Text style={styles.timestamp}>{timestamp}</Text>
+          
+          <View style={styles.monitorsGrid}>
+            <MonitorBadge label="Hypertension" status={riskData?.monitors?.gh || 'low'} icon="💓" />
+            <MonitorBadge label="Anemia" status={riskData?.monitors?.anemia || 'low'} icon="👁" />
+            <MonitorBadge label="PPH Risk" status={riskData?.monitors?.pph || 'low'} icon="📊" />
+          </View>
         </View>
 
         {/* Summary */}
@@ -354,4 +375,24 @@ const styles = StyleSheet.create({
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   historyDot: { width: 10, height: 10, borderRadius: 5 },
   historyDate: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted, flex: 1 },
+  monitorsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    marginTop: Spacing.lg,
+  },
+  monitorBadge: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    borderWidth: 1,
+    minWidth: 100,
+  },
+  monitorIconMini: { fontSize: 16 },
+  monitorLabelMini: { fontFamily: FontFamily.bold, fontSize: 10, color: Colors.textSecondary, textTransform: 'uppercase' },
+  monitorStatusMini: { fontFamily: FontFamily.bold, fontSize: 11 },
 });

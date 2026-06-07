@@ -118,11 +118,22 @@ export interface Notification {
   navigateTo?: string;
 }
 
-export interface TimelineEvent {
-  id: string;
-  type: 'checkin' | 'bp_scan' | 'anemia_scan' | 'clinical' | 'risk_change';
-  title: string;
+export interface APIRiskEvent {
+  id?: string;
+  level: RiskLevel;
   summary: string;
-  riskLevel: RiskLevel;
+  factors: string[];
+  action_card: any;
+  trigger_sources: string[];
   timestamp: string;
+  last_updated: string;
 }
+
+export const mapAPIRiskToRiskStatus = (api: APIRiskEvent): RiskStatus => ({
+  level: api.level,
+  summary: api.summary,
+  factors: api.factors,
+  timestamp: api.timestamp,
+  lastUpdated: api.last_updated,
+});
+

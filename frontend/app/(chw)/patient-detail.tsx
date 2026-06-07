@@ -20,11 +20,41 @@ import {
   Spacing,
   Radius,
   getRiskColors,
+  Shadow,
 } from '@/constants/theme';
 import { RiskLevel } from '@/types';
 import { chwService } from '@/services/chwService';
+import { 
+  Phone, 
+  ChevronLeft, 
+  Plus, 
+  Heart, 
+  Eye, 
+  Activity, 
+  ClipboardList, 
+  TrendingUp, 
+  Mic, 
+  MessageSquare 
+} from 'lucide-react-native';
 
 const TABS = ['Overview', 'History', 'Scans', 'Clinical'];
+
+const MonitorBadge = memo(({ label, status, icon: Icon }: { label: string, status: string, icon: any }) => {
+  const colors = getRiskColors(status === 'low' ? 'low' : status === 'yellow' ? 'watch' : 'act_now');
+  return (
+    <View style={[styles.monitorBadge, { backgroundColor: colors.bg, borderColor: colors.border }]}>
+      <View style={styles.monitorText}>
+        <View style={styles.monitorIconWrap}>
+          <Icon size={14} color={colors.text} />
+        </View>
+        <Text style={styles.monitorLabel}>{label}</Text>
+        <Text style={[styles.monitorStatus, { color: colors.text }]}>
+          {status === 'low' ? 'Stable' : status === 'yellow' ? 'Elevated' : 'Critical'}
+        </Text>
+      </View>
+    </View>
+  );
+});
 
 export default function PatientDetailScreen() {
   const router = useRouter();
@@ -91,7 +121,7 @@ export default function PatientDetailScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/')}
           style={styles.backBtn}
         >
-          <Text style={[styles.backText, { color: riskColors.text }]}>←</Text>
+          <ChevronLeft size={24} color={riskColors.text} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: riskColors.text }]}>
           Patient Detail
@@ -101,7 +131,7 @@ export default function PatientDetailScreen() {
           activeOpacity={0.7}
           onPress={handleCall}
         >
-          <Text style={styles.callBtnText}>📞</Text>
+          <Phone size={20} color={riskColors.text} />
         </TouchableOpacity>
       </View>
 
@@ -157,12 +187,22 @@ export default function PatientDetailScreen() {
               <Text style={[styles.riskSummary, { color: riskColors.text }]}>
                 {patient.riskLevel === 'red' ? 'CRITICAL: Follow up immediately.' : patient.riskLevel === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.'}
               </Text>
+
+              {/* Monitors Grid */}
+              <View style={styles.monitorsGrid}>
+                <MonitorBadge label="Hypertension" status={patient.monitors?.gh || 'low'} icon={Activity} />
+                <MonitorBadge label="Anemia" status={patient.monitors?.anemia || 'low'} icon={Eye} />
+                <MonitorBadge label="PPH Risk" status={patient.monitors?.pph || 'low'} icon={TrendingUp} />
+              </View>
+
               {patient.riskLevel === 'red' && (
                 <Button
-                  label="📞 Call Patient Now"
+                  label="Call Patient Now"
                   onPress={handleCall}
                   variant="danger"
                   fullWidth
+                  style={{ marginTop: Spacing.md }}
+                  icon={<Phone size={18} color={Colors.surface} />}
                 />
               )}
             </Card>
@@ -171,10 +211,21 @@ export default function PatientDetailScreen() {
             <Text style={styles.sectionTitle}>Recent Events</Text>
             {patient.timeline.slice(0, 5).map((e: any, i: number) => {
               const ec = getRiskColors(e.level as RiskLevel);
+              const getIcon = (type: string, iconStr: string) => {
+                if (type === 'checkin') return iconStr === 'mic' ? Mic : MessageSquare;
+                if (type === 'bp_scan') return Activity;
+                if (type === 'anemia_scan') return Eye;
+                if (type === 'clinical') return ClipboardList;
+                if (type === 'risk_change') return TrendingUp;
+                return Heart;
+              };
+              const Icon = getIcon(e.type, e.icon);
               return (
                 <Card key={i} style={styles.eventCard} variant="outlined">
                   <View style={styles.eventRow}>
-                    <Text style={styles.eventIcon}>{e.icon}</Text>
+                    <View style={[styles.eventIconWrap, { backgroundColor: ec.color + '15' }]}>
+                      <Icon size={20} color={ec.color} />
+                    </View>
                     <View style={styles.eventText}>
                       <Text style={styles.eventTitle}>{e.title}</Text>
                       <Text style={styles.eventSub}>{e.summary}</Text>
@@ -194,6 +245,15 @@ export default function PatientDetailScreen() {
             <Text style={styles.sectionTitle}>Full Timeline</Text>
             {patient.timeline.map((e: any, i: number) => {
               const ec = getRiskColors(e.level as RiskLevel);
+              const getIcon = (type: string, iconStr: string) => {
+                if (type === 'checkin') return iconStr === 'mic' ? Mic : MessageSquare;
+                if (type === 'bp_scan') return Activity;
+                if (type === 'anemia_scan') return Eye;
+                if (type === 'clinical') return ClipboardList;
+                if (type === 'risk_change') return TrendingUp;
+                return Heart;
+              };
+              const Icon = getIcon(e.type, e.icon);
               return (
                 <View key={i} style={styles.timelineRow}>
                   <View style={styles.timelineLine}>
@@ -203,7 +263,10 @@ export default function PatientDetailScreen() {
                     )}
                   </View>
                   <Card style={styles.timelineCard} variant="outlined">
-                    <Text style={styles.eventTitle}>{e.icon} {e.title}</Text>
+                    <View style={styles.timelineCardHeader}>
+                      <Icon size={16} color={ec.color} style={{ marginRight: 6 }} />
+                      <Text style={styles.eventTitle}>{e.title}</Text>
+                    </View>
                     <Text style={styles.eventSub}>{e.summary}</Text>
                     <Text style={styles.eventTime}>{new Date(e.timestamp).toLocaleString()}</Text>
                   </Card>
@@ -217,16 +280,22 @@ export default function PatientDetailScreen() {
         {activeTab === 'Scans' && (
           <View style={styles.tabContent}>
             <Text style={styles.sectionTitle}>Scan History</Text>
-            {patient.timeline.filter((e: any) => e.type.includes('scan')).map((s: any, i: number) => (
-              <Card key={i} style={styles.scanRow} variant="outlined">
-                <Text style={styles.scanIcon}>{s.icon}</Text>
-                <View style={styles.scanText}>
-                  <Text style={styles.eventTitle}>{s.summary}</Text>
-                  <Text style={styles.eventTime}>{new Date(s.timestamp).toLocaleDateString()}</Text>
-                </View>
-                <RiskPill level={s.level as RiskLevel} size="sm" />
-              </Card>
-            ))}
+            {patient.timeline.filter((e: any) => e.type.includes('scan')).map((s: any, i: number) => {
+               const Icon = s.type === 'bp_scan' ? Activity : Eye;
+               const ec = getRiskColors(s.level as RiskLevel);
+               return (
+                <Card key={i} style={styles.scanRow} variant="outlined">
+                  <View style={[styles.scanIconWrap, { backgroundColor: ec.color + '15' }]}>
+                    <Icon size={20} color={ec.color} />
+                  </View>
+                  <View style={styles.scanText}>
+                    <Text style={styles.eventTitle}>{s.summary}</Text>
+                    <Text style={styles.eventTime}>{new Date(s.timestamp).toLocaleDateString()}</Text>
+                  </View>
+                  <RiskPill level={s.level as RiskLevel} size="sm" />
+                </Card>
+               );
+            })}
           </View>
         )}
 
@@ -236,7 +305,10 @@ export default function PatientDetailScreen() {
             <Text style={styles.sectionTitle}>Clinical Readings</Text>
             {patient.timeline.filter((e: any) => e.type === 'clinical').map((r: any, i: number) => (
               <Card key={i} style={styles.clinicalCard}>
-                <Text style={styles.clinicalDate}>{new Date(r.timestamp).toLocaleDateString()}</Text>
+                <View style={styles.clinicalHeader}>
+                  <ClipboardList size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+                  <Text style={styles.clinicalDate}>{new Date(r.timestamp).toLocaleDateString()}</Text>
+                </View>
                 <Text style={styles.clinicalValue}>{r.summary}</Text>
               </Card>
             ))}
@@ -255,7 +327,8 @@ export default function PatientDetailScreen() {
         style={styles.fab}
         activeOpacity={0.85}
       >
-        <Text style={styles.fabText}>+ Add Reading</Text>
+        <Plus size={22} color={Colors.surface} />
+        <Text style={styles.fabText}>Add Reading</Text>
       </TouchableOpacity>
     </View>
   );
@@ -270,7 +343,7 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'web' ? Spacing.lg : 52,
     paddingBottom: Spacing.md,
   },
-  backBtn: { width: 40, height: 40, justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
   backText: { fontSize: 24 },
   headerTitle: {
     flex: 1,
@@ -286,7 +359,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  callBtnText: { fontSize: 18 },
   patientBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -337,7 +409,13 @@ const styles = StyleSheet.create({
   },
   eventCard: { gap: Spacing.xs },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  eventIcon: { fontSize: 22, width: 32 },
+  eventIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   eventText: { flex: 1 },
   eventTitle: { fontFamily: FontFamily.semiBold, fontSize: FontSize.sm, color: Colors.textPrimary },
   eventSub: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
@@ -347,10 +425,18 @@ const styles = StyleSheet.create({
   timelineDot: { width: 12, height: 12, borderRadius: 6, marginTop: Spacing.md },
   timelineConnector: { flex: 1, width: 2, backgroundColor: Colors.border, marginTop: 2 },
   timelineCard: { flex: 1, marginBottom: Spacing.md, gap: 4 },
+  timelineCardHeader: { flexDirection: 'row', alignItems: 'center' },
   scanRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md },
-  scanIcon: { fontSize: 22 },
+  scanIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   scanText: { flex: 1 },
   clinicalCard: { gap: Spacing.md },
+  clinicalHeader: { flexDirection: 'row', alignItems: 'center' },
   clinicalDate: { fontFamily: FontFamily.semiBold, fontSize: FontSize.base, color: Colors.textPrimary },
   clinicalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
   clinicalItem: {
@@ -363,6 +449,40 @@ const styles = StyleSheet.create({
   clinicalLabel: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
   clinicalValue: { fontFamily: FontFamily.bold, fontSize: FontSize.base, color: Colors.textPrimary, marginTop: 2 },
   clinicalNotes: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted, fontStyle: 'italic' },
+  monitorsGrid: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  monitorBadge: {
+    flex: 1,
+    padding: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  monitorText: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  monitorIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+  monitorLabel: {
+    fontFamily: FontFamily.bold,
+    fontSize: 9,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  monitorStatus: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10,
+  },
   fab: {
     position: 'absolute',
     bottom: Spacing.xl,

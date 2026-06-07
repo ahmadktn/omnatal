@@ -84,7 +84,7 @@ export default function RootLayout() {
       if (role === 'chw') {
         router.replace('/(chw)/');
       } else {
-        router.replace('/home');
+        router.replace('/');
       }
       return;
     }

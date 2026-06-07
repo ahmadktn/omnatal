@@ -64,7 +64,23 @@ export const logoutFromServer = async (
 
 export const getMe = async (): Promise<any> => {
   const response = await api.get('/auth/me');
-  return response.data;
+  const d = response.data;
+  // Map snake_case to camelCase for the frontend User type
+  return {
+    id: d.id,
+    fullName: d.full_name,
+    phoneNumber: d.phone,
+    role: d.role,
+    isVerified: d.is_verified,
+    // Role specific
+    employeeId: d.employee_id,
+    facilityName: d.facility_name,
+    coverageArea: d.coverage_area,
+    age: d.age,
+    gestationalWeek: d.gestational_week,
+    gravida: d.gravida,
+    parity: d.parity
+  };
 };
 
 export const saveToken = (token: string): void => {

@@ -44,6 +44,7 @@ export const initializeDatabase = async (): Promise<void> => {
       factors TEXT,
       action_card TEXT,
       trigger_sources TEXT,
+      monitors TEXT,
       timestamp TEXT NOT NULL,
       last_updated TEXT,
       synced INTEGER DEFAULT 0,
@@ -121,4 +122,11 @@ export const initializeDatabase = async (): Promise<void> => {
       last_error TEXT
     );
   `);
+
+  // Migration: Add monitors column to risk_events if missing
+  try {
+    await database.execAsync("ALTER TABLE risk_events ADD COLUMN monitors TEXT;");
+  } catch (e) {
+    // Column likely already exists
+  }
 };

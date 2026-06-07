@@ -125,21 +125,32 @@ Determine if the patient reported the following symptoms (true/false):
 - vision_blur
 - swelling
 - bleeding
+- abdominal_pain
+- reduced_fetal_movement
+- fever
+- difficulty_breathing
+- fatigue
 
 Transcript:
 "{transcript}"
 
 Output only a valid JSON block enclosed in triple backticks exactly like this:
 ```json
-{{
-  "symptoms": {{
+{
+  "symptoms": {
     "headache": false,
     "vision_blur": false,
     "swelling": false,
-    "bleeding": false
-  }}
-}}
+    "bleeding": false,
+    "abdominal_pain": false,
+    "reduced_fetal_movement": false,
+    "fever": false,
+    "difficulty_breathing": false,
+    "fatigue": false
+  }
+}
 ```
+
 """
     llm_response = await cencori_service.chat([{"role": "user", "content": prompt}])
     
@@ -170,5 +181,5 @@ Output only a valid JSON block enclosed in triple backticks exactly like this:
     await db.commit()
     await db.refresh(new_checkin)
     
-    return {"status": "success", "checkin_id": str(new_checkin.id)}
+    return {"status": "success", "checkin_id": str(new_checkin.id), "symptoms": symptoms}
 

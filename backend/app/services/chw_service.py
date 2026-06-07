@@ -15,7 +15,12 @@ class CHWService:
         if not chw:
             return []
 
-        result = await db.execute(select(PatientProfile).where(PatientProfile.chw_id == chw.id))
+        # Include patients assigned to this CHW OR patients with no CHW assigned yet
+        from sqlalchemy import or_
+        result = await db.execute(
+            select(PatientProfile)
+            .where(or_(PatientProfile.chw_id == chw.id, PatientProfile.chw_id == None))
+        )
         patients = result.scalars().all()
 
         patient_list = []
@@ -51,19 +56,30 @@ class CHWService:
         return patient_list
 
     async def get_patient_detail(self, patient_id: UUID, db: AsyncSession) -> PatientDetailResponse:
-        result = await db.execute(select(PatientProfile).where(PatientProfile.id == patient_id))
-        p = result.scalar_one_or_none()
-        if not p:
+        from app.models.user_patient import User
+        result = await db.execute(
+            select(PatientProfile, User.phone)
+            .join(User, PatientProfile.user_id == User.id)
+            .where(PatientProfile.id == patient_id)
+        )
+        row = result.first()
+        if not row:
             return None
+        
+        p, phone = row
 
-        # Get latest risk level
+        # Get latest risk level and monitors
         risk_result = await db.execute(
-            select(RiskEvent.level)
+            select(RiskEvent.level, RiskEvent.monitors)
             .where(RiskEvent.patient_id == p.id)
             .order_by(desc(RiskEvent.created_at))
             .limit(1)
         )
-        level = risk_result.scalar_one_or_none() or "green"
+        risk_row = risk_result.first()
+        level = "green"
+        monitors = None
+        if risk_row:
+            level, monitors = risk_row
 
         # Construct standardized timeline
         timeline = []
@@ -74,7 +90,7 @@ class CHWService:
             timeline.append({
                 "id": str(c.id),
                 "type": "checkin",
-                "icon": "🎙" if c.source == "voice" else "💬",
+                "icon": "mic" if c.source == "voice" else "message",
                 "title": f"{c.source.capitalize()} Check-in",
                 "summary": f"Symptoms: {', '.join([k for k,v in c.symptoms.items() if v]) or 'None'}",
                 "level": "green", # Needs actual risk linkage
@@ -93,7 +109,7 @@ class CHWService:
             timeline.append({
                 "id": str(s.id),
                 "type": "bp_scan" if s.type == "fingertip_ppg" else "anemia_scan",
-                "icon": "💓" if s.type == "fingertip_ppg" else "👁",
+                "icon": "activity" if s.type == "fingertip_ppg" else "eye",
                 "title": "Blood Pressure" if s.type == "fingertip_ppg" else "Anemia Scan",
                 "summary": summary,
                 "level": s.result.get("riskFlag", "green"),
@@ -106,7 +122,7 @@ class CHWService:
             timeline.append({
                 "id": str(r.id),
                 "type": "clinical",
-                "icon": "🏥",
+                "icon": "clipboard",
                 "title": "Clinical Reading",
                 "summary": f"BP: {r.bp_systolic}/{r.bp_diastolic} · Weight: {r.weight_kg}kg",
                 "level": "green",
@@ -119,7 +135,7 @@ class CHWService:
             timeline.append({
                 "id": str(r.id),
                 "type": "risk_change",
-                "icon": "📊",
+                "icon": "trending-up",
                 "title": "Risk Level Updated",
                 "summary": f"Level changed to {r.level.upper()}",
                 "level": r.level,
@@ -144,6 +160,8 @@ class CHWService:
             checkin_preference=p.checkin_preference,
             profile_photo=p.profile_photo,
             latest_risk_level=level,
+            phone=phone,
+            monitors=monitors,
             timeline=timeline
         )
 

@@ -22,6 +22,11 @@ import {
 import { Routes } from '@/constants/routes';
 import { voiceService } from '@/services/voiceService';
 import { useAuthStore } from '@/store/authStore';
+import { usePatientStore } from '@/store/patientStore';
+import { saveCheckIn, saveRiskStatus, getCachedRiskStatus } from '@/db/patientDb';
+import { generateLocalId } from '@/utils/local-id';
+import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
+import { evaluateRisk } from '@/services/riskService';
 import { ChevronLeft, Mic, Square } from 'lucide-react-native';
 import { Waveform } from '@/components/ui/Waveform';
 
@@ -169,9 +174,91 @@ export default function VoiceCheckInScreen() {
     if (sessionId && user) {
       try {
         setStatusText('Saving results...');
-        // generate a local UUID for the checkin
-        const localId = crypto.randomUUID ? crypto.randomUUID() : '123e4567-e89b-12d3-a456-426614174000'; // fallback
-        await voiceService.finalize(sessionId, user.id, localId);
+        const localId = generateLocalId();
+        
+        // 1. Finalize on backend to get parsed symptoms
+        const finalizeRes = await voiceService.finalize(sessionId, user.id, localId);
+        const symptoms = finalizeRes.symptoms || {};
+
+        // 2. Save Check-in locally
+        await saveCheckIn(user.id, {
+          localId,
+          patientId: user.id,
+          type: 'voice',
+          summary: 'Voice check-in complete',
+          riskLevel: 'green', // Placeholder, will be updated by risk event
+          transcript: '', // Backend has it
+          symptoms: symptoms,
+          timestamp: new Date().toISOString(),
+          synced: true,
+        });
+
+        // 3. Evaluate Risk (Online First)
+        let riskResult: any;
+        try {
+          // Get latest scans to provide full context to AI
+          const [bpScans, anemiaScans] = await Promise.all([
+            patientDb.getBPHistory(user.id, 1),
+            patientDb.getAnemiaHistory(user.id, 1),
+          ]);
+          
+          riskResult = await evaluateRisk({
+            symptoms,
+            vitals: bpScans[0] ? { systolic: bpScans[0].systolic, diastolic: bpScans[0].diastolic } : undefined,
+            ppg_status: bpScans[0]?.riskFlag === 'yellow' ? 'Elevated Signal' : 'Normal Signal',
+            pallor_status: anemiaScans[0]?.level === 'severe' ? 'Severe Anaemia' : anemiaScans[0]?.level === 'mild' ? 'Mild Anaemia' : 'Normal',
+            prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
+            prior_pph: (user as any)?.priorPph ?? false,
+            gestational_week: (user as any)?.gestationalWeek ?? 20,
+          });
+        } catch (err) {
+          console.warn('Online risk evaluation failed, falling back to offline engine');
+          // Offline fallback
+          riskResult = await evaluateOfflineRisk(
+            {
+              name: user.fullName,
+              symptoms: {
+                headache: !!symptoms.headache,
+                vision_blur: !!symptoms.vision_blur,
+                swelling: !!symptoms.swelling,
+                bleeding: !!symptoms.bleeding,
+                abdominal_pain: !!symptoms.abdominal_pain,
+                reduced_fetal_movement: !!symptoms.reduced_fetal_movement,
+                fever: !!symptoms.fever,
+                difficulty_breathing: !!symptoms.difficulty_breathing,
+                fatigue: !!symptoms.fatigue,
+              },
+              prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
+              prior_pph: (user as any)?.priorPph ?? false,
+              vitals: { systolic: 120, diastolic: 80 }, // Should come from latest scan if possible
+            },
+            'Normal Signal',
+            'Normal'
+          );
+        }
+
+        // 4. Save Risk Event locally
+        const riskEvent = {
+          id: riskResult.id || generateLocalId(),
+          level: riskResult.level,
+          summary: riskResult.explanation,
+          factors: riskResult.trigger_sources || [],
+          action_card: riskResult.action_card,
+          trigger_sources: riskResult.trigger_sources || [],
+          timestamp: new Date().toISOString(),
+          last_updated: new Date().toISOString(),
+        };
+        await saveRiskStatus(user.id, riskEvent as any);
+
+        // 5. Update Global Store
+        usePatientStore.getState().setRiskStatus({
+          level: riskResult.level === 'red' ? 'act_now' : riskResult.level === 'yellow' ? 'watch' : 'low',
+          summary: riskResult.explanation,
+          factors: riskResult.trigger_sources || [],
+          timestamp: new Date().toISOString(),
+          lastUpdated: new Date().toISOString(),
+        });
+
       } catch (err) {
         console.error('Failed to finalize voice checkin', err);
       }

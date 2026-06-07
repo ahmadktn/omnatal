@@ -1,4 +1,4 @@
-// app/(patient)/home.tsx
+// app/(patient)/(tabs)/index.tsx
 
 import React, { memo, useCallback, useMemo, useState, useEffect } from 'react';
 import {
@@ -41,7 +41,6 @@ import {
   Calendar,
   Hand,
 } from 'lucide-react-native';
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 
 const { width } = Dimensions.get('window');
@@ -86,6 +85,38 @@ const QuickAction = memo(({
   );
 });
 
+// ── Health Monitor Item ───────────────────────────────────────
+const HealthMonitor = memo(({
+  label,
+  status,
+  icon: Icon,
+  index,
+}: {
+  label: string;
+  status: 'low' | 'yellow' | 'red';
+  icon: any;
+  index: number;
+}) => {
+  const colors = getRiskColors(status === 'low' ? 'low' : status === 'yellow' ? 'watch' : 'act_now');
+  
+  return (
+    <Animated.View 
+      entering={FadeInRight.delay(700 + index * 100).springify()}
+      style={[styles.monitorItem, { backgroundColor: colors.bg, borderColor: colors.border }]}
+    >
+      <View style={[styles.monitorIcon, { backgroundColor: colors.text + '20' }]}>
+        <Icon size={20} color={colors.text} />
+      </View>
+      <View style={styles.monitorText}>
+        <Text style={styles.monitorLabel}>{label}</Text>
+        <Text style={[styles.monitorStatus, { color: colors.text }]}>
+          {status === 'low' ? 'Stable' : status === 'yellow' ? 'Elevated' : 'Critical'}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+});
+
 // ── Mini Sparkline Chart ──────────────────────────────────────
 const SparkLine = memo(({ data }: { data: number[] }) => {
   const points = data.length > 1 ? data : [0, 0, 0, 0, 0];
@@ -94,14 +125,14 @@ const SparkLine = memo(({ data }: { data: number[] }) => {
   const chartWidth = width - Spacing.xl * 2 - Spacing.base * 2;
   const chartHeight = 50;
 
-  const pathPoints = useMemo(() =>
-    points.map((p, i) => {
-      const x = (i / (points.length - 1)) * chartWidth;
-      const y = chartHeight - ((p - min) / (max - min)) * chartHeight;
-      return `${x},${y}`;
-    }).join(' '),
-    [chartWidth, chartHeight, points, min, max]
-  );
+  // Bar chart — works on both native and web
+  const barColor = (value: number) => {
+    if (value >= 2) return Colors.danger;
+    if (value >= 1) return Colors.warning;
+    return Colors.success;
+  };
+
+  const barWidth = Math.floor((chartWidth - (points.length - 1) * 4) / points.length);
 
   return (
     <View style={styles.sparkContainer}>
@@ -111,23 +142,43 @@ const SparkLine = memo(({ data }: { data: number[] }) => {
           height={chartHeight + 8}
           style={{ overflow: 'visible' }}
         >
-          <polyline
-            points={pathPoints}
-            fill="none"
-            stroke={Colors.warning}
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle
-            cx={chartWidth}
-            cy={chartHeight - ((points[points.length-1] - min) / (max - min)) * chartHeight}
-            r="4"
-            fill={Colors.warning}
-          />
+          {/* Risk band lines */}
+          {points.map((p, i) => {
+            const barH = Math.max(4, ((p - min) / (max - min)) * chartHeight);
+            const x = i * (barWidth + 4);
+            return (
+              <rect
+                key={i}
+                x={x}
+                y={chartHeight - barH}
+                width={barWidth}
+                height={barH}
+                rx={3}
+                fill={barColor(p)}
+                opacity={0.85}
+              />
+            );
+          })}
         </svg>
       ) : (
-        <View style={{ height: chartHeight + 8, width: chartWidth, backgroundColor: Colors.border, borderRadius: 4 }} />
+        /* Native: View-based bar chart */
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: chartHeight + 8, gap: 4 }}>
+          {points.map((p, i) => {
+            const barH = Math.max(4, ((p - min) / (max - min)) * chartHeight);
+            return (
+              <View
+                key={i}
+                style={{
+                  flex: 1,
+                  height: barH,
+                  backgroundColor: barColor(p),
+                  borderRadius: 3,
+                  opacity: 0.85,
+                }}
+              />
+            );
+          })}
+        </View>
       )}
     </View>
   );
@@ -175,6 +226,8 @@ const ScanCard = memo(({
   );
 });
 
+import * as patientDb from '@/db/patientDb';
+
 // ── Main Screen ───────────────────────────────────────────────
 export default function HomeScreen() {
   const router = useRouter();
@@ -184,6 +237,8 @@ export default function HomeScreen() {
   const [riskData, setRiskData] = useState<any>(null);
   const [profileData, setProfileData] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
+  const [lastBPData, setLastBPData] = useState<any>(null);
+  const [lastAnemiaData, setLastAnemiaData] = useState<any>(null);
   const [loadingRisk, setLoadingRisk] = useState(true);
 
   const mapLevel = useCallback(
@@ -197,15 +252,20 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const loadData = async () => {
+      if (!user?.id) return;
       try {
-        const [risk, profile, hist] = await Promise.all([
+        const [risk, profile, hist, bpHistory, anemiaHistory] = await Promise.all([
           getLatestRisk(),
           getProfile(),
           getRiskHistory(),
+          patientDb.getBPHistory(user.id, 1),
+          patientDb.getAnemiaHistory(user.id, 1),
         ]);
         setRiskData(risk);
         setProfileData(profile);
         setHistory(Array.isArray(hist) ? hist : []);
+        setLastBPData(bpHistory[0] || null);
+        setLastAnemiaData(anemiaHistory[0] || null);
       } catch (error) {
         setRiskData(null);
       } finally {
@@ -213,7 +273,7 @@ export default function HomeScreen() {
       }
     };
     loadData();
-  }, []);
+  }, [user]);
 
   const riskTrendData = useMemo(() => {
     if (history.length === 0) return [0, 0, 0, 0, 0];
@@ -224,22 +284,22 @@ export default function HomeScreen() {
   }, [history]);
 
   const lastBP = useMemo(() => {
-    if (history.length === 0) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    if (!lastBPData) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
     return {
-      value: '--/--', 
-      time: new Date(history[0].created_at).toLocaleDateString(),
-      level: mapLevel(history[0].level)
+      value: `${lastBPData.systolic}/${lastBPData.diastolic}`, 
+      time: new Date(lastBPData.timestamp).toLocaleDateString(),
+      level: mapLevel(lastBPData.riskFlag)
     };
-  }, [history, mapLevel]);
+  }, [lastBPData, mapLevel]);
 
   const lastAnemia = useMemo(() => {
-    if (history.length === 0) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
+    if (!lastAnemiaData) return { value: 'No data', time: 'Not yet scanned', level: 'low' };
     return {
-      value: 'Pending', 
-      time: new Date(history[0].created_at).toLocaleDateString(),
-      level: mapLevel(history[0].level)
+      value: lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' '), 
+      time: new Date(lastAnemiaData.timestamp).toLocaleDateString(),
+      level: mapLevel(lastAnemiaData.riskFlag)
     };
-  }, [history, mapLevel]);
+  }, [lastAnemiaData, mapLevel]);
 
   const firstName = useMemo(() =>
     profileData?.full_name?.split(' ')[0] 
@@ -350,6 +410,35 @@ export default function HomeScreen() {
             </Text>
           </TouchableOpacity>
         )}
+
+        {/* ── Health Monitors ── */}
+        <View>
+          <Text style={styles.sectionTitle}>Maternal Health Monitors</Text>
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.monitorsRow}
+          >
+            <HealthMonitor
+              label="Hypertension"
+              status={riskData?.monitors?.gh || 'low'}
+              icon={Activity}
+              index={0}
+            />
+            <HealthMonitor
+              label="Anemia"
+              status={riskData?.monitors?.anemia || 'low'}
+              icon={Eye}
+              index={1}
+            />
+            <HealthMonitor
+              label="PPH Risk"
+              status={riskData?.monitors?.pph || 'low'}
+              icon={TrendingUp}
+              index={2}
+            />
+          </ScrollView>
+        </View>
 
         {/* ── Check-in Nudge ── */}
         <Card style={styles.nudgeCard} variant="elevated" delay={200}>
@@ -473,7 +562,7 @@ export default function HomeScreen() {
             </View>
             <View>
               <Text style={styles.reminderLabel}>Daily Check-in</Text>
-              <Text style={styles.reminderTime}>Today at 6:00 PM</Text>
+              <Text style={styles.reminderTime}>Daily · Recommended 6:00 PM</Text>
             </View>
           </View>
           <View style={styles.reminderDivider} />
@@ -483,15 +572,12 @@ export default function HomeScreen() {
             </View>
             <View>
               <Text style={styles.reminderLabel}>ANC Visit</Text>
-              <Text style={styles.reminderTime}>Friday, 13 Jun 2025</Text>
+              <Text style={styles.reminderTime}>Check with your care team</Text>
             </View>
           </View>
         </Card>
 
       </ScrollView>
-
-      {/* ── Bottom Tab Bar ── */}
-      <BottomTabBar active="home" />
     </View>
   );
 }
@@ -821,5 +907,41 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: 4,
+  },
+  monitorsRow: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    paddingRight: Spacing.base,
+    marginTop: Spacing.xs,
+  },
+  monitorItem: {
+    width: 140,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    ...Shadow.sm,
+  },
+  monitorIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monitorText: {
+    gap: 1,
+  },
+  monitorLabel: {
+    fontFamily: FontFamily.bold,
+    fontSize: 10,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
+  monitorStatus: {
+    fontFamily: FontFamily.bold,
+    fontSize: FontSize.sm,
   },
 });

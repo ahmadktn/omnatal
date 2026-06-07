@@ -22,11 +22,21 @@ import {
 } from '@/constants/theme';
 import { useAuthStore } from '@/store/authStore';
 import Animated, { FadeInUp } from 'react-native-reanimated';
+import { 
+  Building2, 
+  MapPin, 
+  Phone, 
+  Mail, 
+  Bell, 
+  ShieldCheck, 
+  ChevronRight,
+  LogOut,
+} from 'lucide-react-native';
 
 const SettingRow = memo(({
-  icon, label, value, onPress, showArrow = true,
+  icon: Icon, label, value, onPress, showArrow = true,
 }: {
-  icon: string;
+  icon: any;
   label: string;
   value?: string;
   onPress?: () => void;
@@ -38,12 +48,12 @@ const SettingRow = memo(({
     style={styles.settingRow}
   >
     <View style={styles.settingLeft}>
-      <Text style={styles.settingIcon}>{icon}</Text>
+      <Icon size={18} color={Colors.primary} style={styles.settingIcon} />
       <Text style={styles.settingLabel}>{label}</Text>
     </View>
     <View style={styles.settingRight}>
       {value && <Text style={styles.settingValue}>{value}</Text>}
-      {showArrow && onPress && <Text style={styles.settingArrow}>›</Text>}
+      {showArrow && onPress && <ChevronRight size={18} color={Colors.textMuted} />}
     </View>
   </TouchableOpacity>
 ));
@@ -91,23 +101,23 @@ export default function CHWProfileScreen() {
 
         <Card style={styles.section} variant="elevated">
           <Text style={styles.sectionTitle}>Facility Information</Text>
-          <SettingRow icon="🏥" label="Primary Facility" value={(user as any)?.facilityName || 'Main General Hospital'} />
+          <SettingRow icon={Building2} label="Primary Facility" value={(user as any)?.facilityName || 'Main General Hospital'} />
           <View style={styles.divider} />
-          <SettingRow icon="📍" label="Ward / Community" value="Ward B - Central" />
+          <SettingRow icon={MapPin} label="Ward / Community" value={(user as any)?.coverageArea || 'Unassigned'} />
         </Card>
 
         <Card style={styles.section} variant="elevated">
           <Text style={styles.sectionTitle}>Account Details</Text>
-          <SettingRow icon="📱" label="Phone Number" value={user?.phoneNumber || '+234 800 000 0000'} />
+          <SettingRow icon={Phone} label="Phone Number" value={user?.phoneNumber || '+234 800 000 0000'} />
           <View style={styles.divider} />
-          <SettingRow icon="✉️" label="Email Address" value="nurse.amina@health.gov.ng" />
+          <SettingRow icon={Mail} label="Email Address" value={(user as any)?.email || 'Not provided'} />
         </Card>
 
         <Card style={styles.section} variant="elevated">
           <Text style={styles.sectionTitle}>App Settings</Text>
-          <SettingRow icon="🔔" label="Notification Alerts" value="Enabled" onPress={() => {}} />
+          <SettingRow icon={Bell} label="Notification Alerts" value="Enabled" onPress={() => {}} />
           <View style={styles.divider} />
-          <SettingRow icon="🔒" label="Security & Privacy" showArrow onPress={() => {}} />
+          <SettingRow icon={ShieldCheck} label="Security & Privacy" showArrow onPress={() => {}} />
         </Card>
 
         <Button
@@ -117,6 +127,7 @@ export default function CHWProfileScreen() {
           size="lg"
           fullWidth
           style={styles.logoutBtn}
+          icon={<LogOut size={20} color={Colors.surface} />}
         />
 
         <Text style={styles.versionText}>Omnatal for Workers v1.0.0 (Beta)</Text>

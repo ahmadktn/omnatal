@@ -21,7 +21,10 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { patientService } from '@/services/patientService';
+import { evaluateRisk } from '@/services/riskService';
+import * as patientDb from '@/db/patientDb';
 import { useAuthStore } from '@/store/authStore';
+import { generateLocalId } from '@/utils/local-id';
 
 const QUICK_REPLIES = [
   "I'm feeling well",
@@ -85,14 +88,59 @@ export default function ChatCheckInScreen() {
         // Save result
         if (user?.id) {
           try {
+            const localId = generateLocalId();
+            const lowerText = text.toLowerCase();
+            const symptoms = { 
+              headache: lowerText.includes('headache'), 
+              swelling: lowerText.includes('swelling') || lowerText.includes('swollen'),
+              vision_blur: lowerText.includes('vision') || lowerText.includes('blur'),
+              bleeding: lowerText.includes('bleed') || lowerText.includes('blood'),
+              abdominal_pain: lowerText.includes('pain') || lowerText.includes('stomach'),
+              reduced_fetal_movement: lowerText.includes('movement') || lowerText.includes('kick'),
+              fever: lowerText.includes('fever') || lowerText.includes('hot'),
+              difficulty_breathing: lowerText.includes('breath') || lowerText.includes('chest'),
+              fatigue: lowerText.includes('tired') || lowerText.includes('fatigue') || lowerText.includes('weak'),
+            };
+
+            const gestWeek = (user as any).gestationalWeek || 20;
+
             await patientService.submitCheckIn(user.id, {
+              localId,
+              patientId: user.id,
               type: 'chat',
               summary: 'Completed daily check-in via chat.',
               riskLevel: 'green',
               transcript: messages.map(m => `${m.speaker}: ${m.text}`).join('\n') + `\nuser: ${text.trim()}`,
-              symptoms: { headache: text.includes('headache'), swelling: text.includes('swollen') },
+              symptoms,
               timestamp: new Date().toISOString(),
-            }, (user as any).gestationalWeek);
+            }, gestWeek);
+
+            // Immediate Risk Evaluation for immediate UI feedback
+            const [bpHistory] = await Promise.all([
+              patientDb.getBPHistory(user.id, 1),
+            ]);
+
+            const riskResult = await evaluateRisk({
+              symptoms,
+              vitals: bpHistory[0] ? { systolic: bpHistory[0].systolic, diastolic: bpHistory[0].diastolic } : undefined,
+              ppg_status: bpHistory[0]?.riskFlag === 'yellow' ? 'Elevated Signal' : 'Normal Signal',
+              prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
+              prior_pph: (user as any)?.priorPph ?? false,
+              gestational_week: gestWeek,
+            });
+
+            if (riskResult) {
+              await patientDb.saveRiskStatus(user.id, {
+                id: riskResult.id || generateLocalId(),
+                level: riskResult.level,
+                summary: riskResult.explanation,
+                factors: riskResult.trigger_sources || [],
+                action_card: riskResult.action_card,
+                timestamp: new Date().toISOString(),
+                last_updated: new Date().toISOString(),
+                monitors: riskResult.monitors
+              } as any);
+            }
           } catch (e) {
             console.error('Failed to save check-in:', e);
           }

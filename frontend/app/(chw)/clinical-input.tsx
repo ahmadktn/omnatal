@@ -23,6 +23,15 @@ import {
 } from '@/constants/theme';
 import { chwService } from '@/services/chwService';
 import { useAuthStore } from '@/store/authStore';
+import { generateLocalId } from '@/utils/local-id';
+import { 
+  ChevronLeft, 
+  Activity, 
+  BarChart2, 
+  FileText, 
+  WifiOff, 
+  CheckCircle2 
+} from 'lucide-react-native';
 
 export default function ClinicalInputScreen() {
   const router = useRouter();
@@ -55,16 +64,16 @@ export default function ClinicalInputScreen() {
 
     setLoading(true);
     try {
-      await chwService.submitReading({
-        patientId: patientId,
-        chwId: user.id,
-        bpSystolic: parseInt(bpSystolic) || 0,
-        bpDiastolic: parseInt(bpDiastolic) || 0,
-        weightKg: parseFloat(weight) || 0,
-        fundalHeightCm: parseFloat(fundal) || 0,
-        fetalHeartRate: parseInt(fhr) || 0,
+      await chwService.submitReading(patientId, {
+        bp_systolic: parseInt(bpSystolic) || 0,
+        bp_diastolic: parseInt(bpDiastolic) || 0,
+        weight_kg: parseFloat(weight) || 0,
+        fundal_height_cm: parseFloat(fundal) || 0,
+        fetal_heart_rate: parseInt(fhr) || 0,
+        proteinuria: 'none',
         notes: notes,
-        timestamp: now.toISOString(),
+        local_id: generateLocalId(),
+        client_created_at: now.toISOString(),
       });
       
       setSaved(true);
@@ -91,7 +100,7 @@ export default function ClinicalInputScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace('/(chw)/')}
           style={styles.backBtn}
         >
-          <Text style={styles.backText}>←</Text>
+          <ChevronLeft size={24} color={Colors.secondary} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Clinical Reading</Text>
         <View style={{ width: 40 }} />
@@ -117,7 +126,10 @@ export default function ClinicalInputScreen() {
 
         {/* BP */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>💓 Blood Pressure</Text>
+          <View style={styles.sectionHeader}>
+            <Activity size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.sectionTitle}>Blood Pressure</Text>
+          </View>
           <View style={styles.bpRow}>
             <View style={styles.bpField}>
               <Input
@@ -145,7 +157,10 @@ export default function ClinicalInputScreen() {
 
         {/* Other Vitals */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>📊 Other Vitals</Text>
+          <View style={styles.sectionHeader}>
+            <BarChart2 size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.sectionTitle}>Other Vitals</Text>
+          </View>
           <Input
             label="Weight"
             placeholder="e.g. 72"
@@ -174,7 +189,10 @@ export default function ClinicalInputScreen() {
 
         {/* Notes */}
         <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>📝 Clinical Notes</Text>
+          <View style={styles.sectionHeader}>
+            <FileText size={18} color={Colors.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.sectionTitle}>Clinical Notes</Text>
+          </View>
           <TextInput
             style={styles.notesInput}
             placeholder="Add clinical observations, advice given, or follow-up actions..."
@@ -189,7 +207,7 @@ export default function ClinicalInputScreen() {
 
         {/* Offline Notice */}
         <View style={styles.offlineNotice}>
-          <Text style={styles.offlineIcon}>📡</Text>
+          <WifiOff size={20} color={Colors.secondary} style={{ marginRight: 8 }} />
           <Text style={styles.offlineText}>
             Reading will be saved locally and synced when you're back online.
           </Text>
@@ -198,9 +216,12 @@ export default function ClinicalInputScreen() {
         {/* Save */}
         {saved ? (
           <View style={styles.savedBanner}>
-            <Text style={styles.savedText}>
-              ✅ Reading saved. Will sync when online.
-            </Text>
+            <View style={styles.savedContent}>
+              <CheckCircle2 size={20} color={Colors.success} style={{ marginRight: 8 }} />
+              <Text style={styles.savedText}>
+                Reading saved. Will sync when online.
+              </Text>
+            </View>
           </View>
         ) : (
           <Button
@@ -274,6 +295,10 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.base,
     color: Colors.textPrimary,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: Spacing.xs,
   },
   bpRow: {
@@ -321,6 +346,10 @@ const styles = StyleSheet.create({
     padding: Spacing.base,
     alignItems: 'center',
     marginBottom: Spacing.xxxl,
+  },
+  savedContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   savedText: {
     fontFamily: FontFamily.semiBold,

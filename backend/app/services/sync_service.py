@@ -1,8 +1,10 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy import select
+from sqlalchemy import select, desc
 from app.models.events import Checkin, Scan, RiskEvent, ClinicalReading
 from app.schemas.sync import SyncPushRequest, SyncResponse, SyncPullResponse, ClinicalReadingSyncItem
+from app.schemas.risk import RiskEvaluateRequest, SymptomsInput, VitalsInput
+from app.services.risk_service import risk_service
 from uuid import UUID
 from datetime import datetime
 from typing import Optional
@@ -16,6 +18,14 @@ class SyncService:
             "risk_events": 0,
             "clinical_readings": 0
         }
+
+        # For triggering risk evaluation if anything changed
+        needs_evaluation = False
+        latest_symptoms = {}
+        latest_vitals = {}
+        latest_ppg = "Normal"
+        latest_pallor = "Normal"
+        gest_week = 1
 
         # Sync Checkins (Patient only)
         if patient_id:
@@ -32,6 +42,9 @@ class SyncService:
                 result = await db.execute(stmt)
                 if result.rowcount > 0:
                     synced_counts["checkins"] += 1
+                    needs_evaluation = True
+                    latest_symptoms = item.symptoms
+                    gest_week = item.gestational_week_at_checkin or gest_week
 
             # Sync Scans (Patient only)
             for item in data.scans:
@@ -46,6 +59,17 @@ class SyncService:
                 result = await db.execute(stmt)
                 if result.rowcount > 0:
                     synced_counts["scans"] += 1
+                    needs_evaluation = True
+                    if item.type == "fingertip_ppg":
+                        latest_vitals = {"systolic": item.result.get("systolic"), "diastolic": item.result.get("diastolic")}
+                        latest_ppg = item.result.get("summary", "Elevated Signal") # Fallback if summary missing
+                    else:
+                        latest_pallor = item.result.get("summary", "Severe Anaemia")
+                    gest_week = item.gestational_week_at_scan or gest_week
+
+            # Sync Risk Events (Patient only)
+            for item in data.risk_events:
+                # ... rest of the code for risk events ...
 
             # Sync Risk Events (Patient only)
             for item in data.risk_events:
@@ -93,7 +117,41 @@ class SyncService:
                     synced_counts["clinical_readings"] += 1
 
         await db.commit()
-        
+
+        # Step 2: If new data arrived, re-evaluate risk for the patient
+        if patient_id and needs_evaluation:
+            try:
+                # Fetch obstetric history for deeper context
+                from app.models.user_patient import PatientProfile
+                result = await db.execute(select(PatientProfile).where(PatientProfile.id == patient_id))
+                profile = result.scalar_one_or_none()
+                
+                eval_req = RiskEvaluateRequest(
+                    symptoms=SymptomsInput(**latest_symptoms) if latest_symptoms else SymptomsInput(),
+                    vitals=VitalsInput(**latest_vitals) if latest_vitals else None,
+                    ppg_status=latest_ppg,
+                    pallor_status=latest_pallor,
+                    prior_preeclampsia=profile.prior_preeclampsia if profile else False,
+                    prior_pph=profile.prior_pph if profile else False,
+                    gestational_week=gest_week
+                )
+                
+                risk_result = await risk_service.evaluate_risk(eval_req, db, patient_id)
+                
+                # Save the new risk event
+                new_risk = RiskEvent(
+                    patient_id=patient_id,
+                    level=risk_result.level,
+                    explanation=risk_result.explanation,
+                    action_card=risk_result.action_card,
+                    trigger_sources=risk_result.trigger_sources
+                )
+                db.add(new_risk)
+                await db.commit()
+                logger.info(f"Auto-triggered risk evaluation for patient {patient_id}: {risk_result.level}")
+            except Exception as e:
+                logger.error(f"Failed auto-risk evaluation: {str(e)}")
+
         return SyncResponse(
             success=True,
             synced_counts=synced_counts,

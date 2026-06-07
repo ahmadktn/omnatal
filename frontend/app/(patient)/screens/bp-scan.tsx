@@ -27,6 +27,8 @@ import { patientService } from '@/services/patientService';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
+import { saveBPScan, saveRiskStatus } from '@/db/patientDb';
+import { generateLocalId } from '@/utils/local-id';
 import { manipulateAsync } from 'expo-image-manipulator';
 import { getAverageRGB } from '@/services/ai/omnatalAnemiaProcessor';
 import { 
@@ -100,19 +102,38 @@ export default function BPScanScreen() {
       const diastolic = ppgStatus.status === 'Elevated Signal' ? 90 : 75;
       setBpReading({ systolic, diastolic });
 
+      // 1. Save BP Scan locally
+      const scanLocalId = generateLocalId();
+      await saveBPScan(user.id, {
+        localId: scanLocalId,
+        patientId: user.id,
+        systolic,
+        diastolic,
+        heartRate,
+        riskFlag: ppgStatus.status === 'Elevated Signal' ? 'yellow' : 'green',
+        summary: `PPG Scan: ${ppgStatus.status}`,
+        timestamp: new Date().toISOString(),
+        synced: false,
+      });
+
       let result: any;
       try {
         result = await evaluateOfflineRisk(
           {
-            name: (user as any)?.fullName ?? 'Patient',
+            name: user.fullName,
             symptoms: {
               headache: false,
               swelling: false,
               bleeding: false,
               vision_blur: false,
+              abdominal_pain: false,
+              reduced_fetal_movement: false,
+              fever: false,
+              difficulty_breathing: false,
+              fatigue: false,
             },
-            prior_preeclampsia: false,
-            prior_pph: false,
+            prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
+            prior_pph: (user as any)?.priorPph ?? false,
             vitals: { systolic, diastolic },
           },
           ppgStatus.status,
@@ -129,6 +150,21 @@ export default function BPScanScreen() {
 
       setRiskResult(result);
 
+      // 2. Save Risk Event locally
+      const riskEvent = {
+        id: generateLocalId(),
+        level: result.level?.toLowerCase(),
+        summary: result.explanation,
+        factors: result.trigger_sources || [],
+        action_card: result.action_card,
+        trigger_sources: result.trigger_sources || [],
+        monitors: result.monitors,
+        timestamp: new Date().toISOString(),
+        last_updated: new Date().toISOString(),
+      };
+      await saveRiskStatus(user.id, riskEvent as any);
+
+      // 3. Update Global Store
       setRiskStatus({
         level: result.level?.toLowerCase() === 'red'
           ? 'act_now'
@@ -137,6 +173,7 @@ export default function BPScanScreen() {
             : 'low',
         summary: result.explanation ?? '',
         factors: result.trigger_sources ?? [],
+        monitors: result.monitors,
         timestamp: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });

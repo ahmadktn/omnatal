@@ -36,7 +36,7 @@ class PushService:
         for token in chw_push_tokens:
             await self.send_notification(
                 to=token,
-                title="🔴 RED ALERT: Immediate Attention Needed",
+                title="RED ALERT: Immediate Attention Needed",
                 body=f"Patient {patient_name} has triggered a high-risk alert. Please review their profile immediately.",
                 data={"patientId": str(patient_id), "type": "red_alert"}
             )

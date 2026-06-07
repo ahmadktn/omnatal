@@ -1,8 +1,9 @@
 import api from './api';
-import { patientDb } from '../db/patientDb';
+import * as patientDb from '../db/patientDb';
 import { syncQueue } from '../db/syncQueue';
 import { Patient, BPScanResult, AnemiaScanResult, CheckIn, ClinicalReading, TimelineEvent } from '../types';
 import { usePatientStore } from '../store/patientStore';
+import { generateLocalId } from '@/utils/local-id';
 
 export const patientService = {
   /**
@@ -12,11 +13,11 @@ export const patientService = {
     const store = usePatientStore.getState();
     
     // 1. Load BP Scans
-    const bpScans = await patientDb.getScans(patientId, 'fingertip_ppg');
+    const bpScans = await patientDb.getBPHistory(patientId);
     store.bpHistory = bpScans;
 
     // 2. Load Anemia Scans
-    const anemiaScans = await patientDb.getScans(patientId, 'pallor');
+    const anemiaScans = await patientDb.getAnemiaHistory(patientId);
     store.anemiaHistory = anemiaScans;
 
     // 3. Load Check-ins
@@ -218,7 +219,7 @@ export const patientService = {
       for (const s of scans) {
         const res = s.result;
         if (s.type === 'fingertip_ppg') {
-          await patientDb.saveBPScan({
+          await patientDb.saveBPScan(s.patient_id, {
             localId: s.local_id,
             patientId: s.patient_id,
             systolic: res.systolic,
@@ -230,7 +231,7 @@ export const patientService = {
             synced: true
           });
         } else {
-          await patientDb.saveAnemiaScan({
+          await patientDb.saveAnemiaScan(s.patient_id, {
             localId: s.local_id,
             patientId: s.patient_id,
             level: res.level,
@@ -245,7 +246,7 @@ export const patientService = {
 
       // 3. Save checkins
       for (const c of checkins) {
-        await patientDb.saveCheckIn({
+        await patientDb.saveCheckIn(c.patient_id, {
           localId: c.local_id,
           patientId: c.patient_id,
           type: c.source,
@@ -256,7 +257,7 @@ export const patientService = {
           timestamp: c.client_created_at,
           synced: true
         });
-        }
+      }
 
         // 4. Update latest risk status
         if (latest_risk_level) {
@@ -280,9 +281,9 @@ export const patientService = {
    * Logic for individual saves (still save locally first)
    */
   async saveBPScan(patientId: string, scan: Omit<BPScanResult, 'localId' | 'synced'>, gestationalWeek?: number) {
-    const localId = crypto.randomUUID();
+    const localId = generateLocalId();
     const fullScan: BPScanResult = { ...scan, localId, synced: false };
-    await patientDb.saveBPScan(fullScan);
+    await patientDb.saveBPScan(patientId, fullScan);
     await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
     
     // Try immediate sync
@@ -291,9 +292,9 @@ export const patientService = {
   },
 
   async saveAnemiaScan(patientId: string, scan: Omit<AnemiaScanResult, 'localId' | 'synced'>, gestationalWeek?: number) {
-    const localId = crypto.randomUUID();
+    const localId = generateLocalId();
     const fullScan: AnemiaScanResult = { ...scan, localId, synced: false };
-    await patientDb.saveAnemiaScan(fullScan);
+    await patientDb.saveAnemiaScan(patientId, fullScan);
     await syncQueue.enqueue('CREATE', 'scans', localId, { patientId, scan: fullScan, gestationalWeek });
     
     try { await this.pushSync(); } catch (e) {}
@@ -301,9 +302,9 @@ export const patientService = {
   },
 
   async submitCheckIn(patientId: string, checkIn: Omit<CheckIn, 'localId' | 'synced'>, gestationalWeek?: number) {
-    const localId = crypto.randomUUID();
+    const localId = generateLocalId();
     const fullCheckIn: CheckIn = { ...checkIn, localId, synced: false };
-    await patientDb.saveCheckIn(fullCheckIn);
+    await patientDb.saveCheckIn(patientId, fullCheckIn);
     await syncQueue.enqueue('CREATE', 'checkins', localId, { patientId, checkIn: fullCheckIn, gestationalWeek });
     
     try { await this.pushSync(); } catch (e) {}

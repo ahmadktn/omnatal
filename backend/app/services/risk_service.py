@@ -13,12 +13,23 @@ from loguru import logger
 
 SYSTEM_PROMPT = """
 You are a clinical risk assessment engine for maternal health.
-You assess risk for preeclampsia, postpartum hemorrhage, and gestational hypertension.
+You assess risk for Preeclampsia, Postpartum Hemorrhage (PPH), and Gestational Hypertension.
 You receive structured patient data and return a JSON risk assessment.
 Be conservative — when in doubt, escalate the risk level.
 Never diagnose. Always recommend professional consultation for yellow and red levels.
 
-The input data will include symptoms, rPPG (BP estimation) status, and conjunctival pallor (anemia) status.
+The input data will include:
+- Symptoms: headache, vision blur, swelling, bleeding, abdominal pain, reduced fetal movement, fever, difficulty breathing, fatigue.
+- rPPG (BP estimation) status.
+- Conjunctival pallor (anemia) status.
+- Obstetric history (e.g., prior preeclampsia).
+- Current gestational week.
+
+Analyze the combined risk. For example:
+- Bleeding or Reduced Fetal Movement = HIGH RISK (RED).
+- High BP (Elevated Signal) + Prior Preeclampsia = HIGH RISK (RED).
+- Severe Anemia = HIGH RISK (RED).
+- Mild Anemia + Fatigue = ELEVATED RISK (YELLOW).
 
 Output format MUST be valid JSON:
 {
@@ -27,6 +38,11 @@ Output format MUST be valid JSON:
   "action_card": {
     "title": "Action title",
     "instruction": "What the patient should do"
+  },
+  "monitors": {
+    "gh": "low" | "yellow" | "red",
+    "anemia": "low" | "yellow" | "red",
+    "pph": "low" | "yellow" | "red"
   },
   "trigger_sources": ["list", "of", "concerning", "signals"],
   "confidence_note": "AI analysis confidence level"
@@ -72,7 +88,8 @@ class RiskService:
                     action_card=ai_data["action_card"],
                     trigger_sources=ai_data.get("trigger_sources"),
                     risk_score=pre_score["risk_score"],
-                    confidence_note=ai_data.get("confidence_note")
+                    confidence_note=ai_data.get("confidence_note"),
+                    monitors=ai_data.get("monitors") or pre_score.get("monitors")
                 )
 
                 if response.level == "red" and db and patient_id:
@@ -88,7 +105,8 @@ class RiskService:
             explanation=pre_score["explanation"],
             action_card=pre_score["action_card"],
             risk_score=pre_score["risk_score"],
-            confidence_note="Calculated via rule-based engine (AI unavailable)"
+            confidence_note="Calculated via rule-based engine (AI unavailable)",
+            monitors=pre_score.get("monitors")
         )
 
         if response.level == "red" and db and patient_id:

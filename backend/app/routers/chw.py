@@ -48,7 +48,7 @@ async def get_chw_alerts(
     # Fetch Red Alerts for this CHW
     from sqlalchemy import select, desc
     from app.models.events import AlertLog
-    from app.models.user_patient import CHWProfile
+    from app.models.user_patient import CHWProfile, PatientProfile
     
     result = await db.execute(select(CHWProfile).where(CHWProfile.user_id == current_user.id))
     chw = result.scalar_one_or_none()
@@ -56,8 +56,21 @@ async def get_chw_alerts(
         return []
         
     result = await db.execute(
-        select(AlertLog)
+        select(AlertLog, PatientProfile.full_name)
+        .join(PatientProfile, AlertLog.patient_id == PatientProfile.id)
         .where(AlertLog.chw_id == chw.id)
         .order_by(desc(AlertLog.created_at))
     )
-    return result.scalars().all()
+    
+    alerts = []
+    for alert, patient_name in result.all():
+        alerts.append({
+            "id": str(alert.id),
+            "type": "alert" if alert.type == "red_alert" else "info",
+            "title": "Critical Alert" if alert.type == "red_alert" else "Follow-up",
+            "message": alert.message,
+            "patient_name": patient_name,
+            "time": alert.created_at.isoformat(),
+            "status": alert.status
+        })
+    return alerts

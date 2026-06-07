@@ -57,4 +57,6 @@ class PatientDetailResponse(BaseModel):
     checkin_preference: Optional[str] = "voice"
     profile_photo: Optional[str] = None
     latest_risk_level: Optional[str]
+    phone: Optional[str] = None
+    monitors: Optional[Dict[str, str]] = None
     timeline: List[Dict[str, Any]] = [] # Combined checkins, scans, readings

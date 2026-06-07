@@ -1,6 +1,6 @@
 // app/(patient)/screens/daily-history.tsx
 
-import React, { useState, useEffect, memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -23,14 +23,17 @@ import {
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import { getRiskHistory } from '@/services/riskService';
+import { useAuthStore } from '@/store/authStore';
+import * as patientDb from '@/db/patientDb';
 
 export default function DailyHistoryScreen() {
   const router = useRouter();
+  const { user } = useAuthStore();
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState<number[]>([0]);
+  const [expanded, setExpanded] = useState<string[]>([]);
 
-  const toggle = useCallback((i: number) => {
+  const toggle = useCallback((date: string) => {
     setExpanded(prev =>
       prev.includes(date) ? prev.filter(x => x !== date) : [...prev, date]
     );
@@ -38,41 +41,85 @@ export default function DailyHistoryScreen() {
 
   useEffect(() => {
     const load = async () => {
+      if (!user?.id) return;
       try {
-        const data = await getRiskHistory();
-        const list = Array.isArray(data) ? data : [];
+        const [riskHistory, bpHistory, anemiaHistory, checkins, clinical] = await Promise.all([
+          getRiskHistory(),
+          patientDb.getBPHistory(user.id),
+          patientDb.getAnemiaHistory(user.id),
+          patientDb.getCheckIns(user.id),
+          patientDb.getClinicalReadings(user.id),
+        ]);
 
-        // Group by date and map to UI format
-        const mapped = list.map((item: any, i: number) => ({
-          date: item.created_at
-            ? new Date(item.created_at).toLocaleDateString('en-GB', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-              })
-            : `Day ${i + 1}`,
-          level: item.level === 'red' 
-            ? 'act_now' 
-            : item.level === 'yellow' || item.level === 'orange'
-              ? 'watch' 
-              : 'low',
-          checkin: {
-            type: 'voice',
-            summary: item.explanation ?? 'Risk evaluated',
-          },
-          bp: null,
-          anemia: null,
-          chwNote: null,
+        // Combine all events
+        const allEvents: any[] = [];
+        
+        bpHistory.forEach(s => allEvents.push({
+          type: 'bp_scan',
+          title: 'Blood Pressure Scan',
+          summary: `${s.systolic}/${s.diastolic} mmHg`,
+          riskLevel: s.riskFlag,
+          timestamp: s.timestamp
         }));
-        setHistory(mapped);
-      } catch {
+
+        anemiaHistory.forEach(s => allEvents.push({
+          type: 'anemia_scan',
+          title: 'Anemia Scan',
+          summary: `Result: ${s.level.toUpperCase()}`,
+          riskLevel: s.riskFlag,
+          timestamp: s.timestamp
+        }));
+
+        checkins.forEach(c => allEvents.push({
+          type: 'checkin',
+          title: `${c.type.charAt(0).toUpperCase() + c.type.slice(1)} Check-in`,
+          summary: c.summary || 'Daily check-in completed',
+          riskLevel: c.riskLevel,
+          timestamp: c.timestamp
+        }));
+
+        clinical.forEach(r => allEvents.push({
+          type: 'clinical',
+          title: 'Clinical Reading',
+          summary: `BP: ${r.bpSystolic}/${r.bpDiastolic} · Weight: ${r.weightKg}kg`,
+          riskLevel: 'green',
+          timestamp: r.timestamp
+        }));
+
+        // Group by date
+        const grouped: Record<string, any> = {};
+        allEvents.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+        allEvents.forEach(event => {
+          const dateStr = new Date(event.timestamp).toLocaleDateString('en-GB', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+          });
+          if (!grouped[dateStr]) {
+            grouped[dateStr] = {
+              date: dateStr,
+              level: event.riskLevel, // Use most recent event's risk level for the day
+              events: []
+            };
+          }
+          grouped[dateStr].events.push(event);
+        });
+
+        const sortedGrouped = Object.values(grouped);
+        setHistory(sortedGrouped);
+        if (sortedGrouped.length > 0) {
+          setExpanded([sortedGrouped[0].date]);
+        }
+      } catch (err) {
+        console.error('Failed to load history', err);
         setHistory([]);
       } finally {
         setLoading(false);
       }
     };
     load();
-  }, []);
+  }, [user]);
 
   if (loading) return (
     <View style={{ flex: 1,

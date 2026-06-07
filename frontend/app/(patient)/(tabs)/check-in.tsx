@@ -19,17 +19,17 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
+import { Mic, MessageCircle, ChevronRight, Info } from 'lucide-react-native';
 
 const CheckInCard = memo(({
-  emoji,
+  Icon,
   title,
   subtitle,
   tag,
   accent,
   onPress,
 }: {
-  emoji: string;
+  Icon: any;
   title: string;
   subtitle: string;
   tag?: string;
@@ -42,7 +42,7 @@ const CheckInCard = memo(({
     style={[styles.card, { borderColor: accent + '30', backgroundColor: accent + '08' }]}
   >
     <View style={[styles.cardIconBg, { backgroundColor: accent + '15' }]}>
-      <Text style={styles.cardEmoji}>{emoji}</Text>
+      <Icon size={32} color={accent} strokeWidth={1.8} />
     </View>
     <View style={styles.cardText}>
       <View style={styles.cardTitleRow}>
@@ -55,7 +55,7 @@ const CheckInCard = memo(({
       </View>
       <Text style={styles.cardSub}>{subtitle}</Text>
     </View>
-    <Text style={[styles.arrow, { color: accent }]}>→</Text>
+    <ChevronRight size={22} color={accent} strokeWidth={2.5} />
   </TouchableOpacity>
 ));
 
@@ -84,7 +84,7 @@ export default function CheckInScreen() {
 
         <View style={styles.cards}>
           <CheckInCard
-            emoji="🎙"
+            Icon={Mic}
             title="Voice"
             subtitle="Talk to Amara, your AI voice assistant. Hands-free and natural."
             tag="Recommended"
@@ -92,7 +92,7 @@ export default function CheckInScreen() {
             onPress={goVoice}
           />
           <CheckInCard
-            emoji="💬"
+            Icon={MessageCircle}
             title="Chat"
             subtitle="Message back and forth with an AI assistant at your own pace."
             accent={Colors.secondary}
@@ -101,12 +101,12 @@ export default function CheckInScreen() {
         </View>
 
         <View style={styles.infoBox}>
+          <Info size={16} color={Colors.primary} style={{ marginRight: 8, flexShrink: 0 }} />
           <Text style={styles.infoText}>
-            💡 Check-ins take about 2–3 minutes. Your responses are used to update your risk score.
+            Check-ins take about 2–3 minutes. Your responses are used to update your risk score.
           </Text>
         </View>
       </View>
-      <BottomTabBar active="check-in" />
     </View>
   );
 }
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   },
   cards: { gap: Spacing.lg, marginTop: Spacing.lg },
   card: {
-    borderRadius: Radius.card,
+    borderRadius: Radius.xl,
     borderWidth: 1.5,
     padding: Spacing.lg,
     flexDirection: 'row',
@@ -142,25 +142,26 @@ const styles = StyleSheet.create({
     borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadow.md,
+    ...Shadow.sm,
   },
-  cardEmoji: { fontSize: 32 },
   cardText: { flex: 1, gap: 6 },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   cardTitle: { fontFamily: FontFamily.semiBold, fontSize: FontSize.lg, color: Colors.textPrimary },
   tag: { paddingHorizontal: Spacing.md, paddingVertical: 4, borderRadius: Radius.pill },
   tagText: { fontFamily: FontFamily.bold, fontSize: FontSize.xs, color: Colors.surface },
   cardSub: { fontFamily: FontFamily.regular, fontSize: FontSize.base, color: Colors.textMuted, lineHeight: 20 },
-  arrow: { fontSize: 24, fontFamily: FontFamily.bold },
   infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.card,
+    borderRadius: Radius.xl,
     padding: Spacing.base,
     marginTop: Spacing.lg,
     borderWidth: 1,
     borderColor: Colors.primary + '30',
   },
   infoText: {
+    flex: 1,
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,
     color: Colors.primary,

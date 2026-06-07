@@ -28,6 +28,8 @@ import { Routes } from '@/constants/routes';
 import { useAuthStore } from '@/store/authStore';
 import { usePatientStore } from '@/store/patientStore';
 import { useCamera } from '@/hooks/useCamera';
+import { saveAnemiaScan, saveRiskStatus } from '@/db/patientDb';
+import { generateLocalId } from '@/utils/local-id';
 import { evaluateOfflineRisk } from '@/services/ai/omnatalAiEngine';
 import { evaluateRisk } from '@/services/riskService';
 import { ChevronLeft, Eye, Sun, Camera, Circle, AlertTriangle, Wifi, X } from 'lucide-react-native';
@@ -89,19 +91,37 @@ export default function AnemiaScanScreen() {
 
       setPallorResult(pallor);
 
+      // 1. Save Anemia Scan locally
+      const scanLocalId = generateLocalId();
+      await saveAnemiaScan(user.id, {
+        localId: scanLocalId,
+        patientId: user.id,
+        level: pallor.toLowerCase().replace(' ', '_') as any,
+        confidence: 0.85,
+        riskFlag: pallor === 'Normal' ? 'green' : pallor === 'Mild Anaemia' ? 'yellow' : 'red',
+        summary: `Pallor Scan: ${pallor}`,
+        timestamp: new Date().toISOString(),
+        synced: false,
+      });
+
       let result: any;
       try {
         result = await evaluateOfflineRisk(
           {
-            name: (user as any)?.fullName ?? 'Patient',
+            name: user.fullName,
             symptoms: {
               headache: false,
               swelling: false,
               bleeding: false,
               vision_blur: false,
+              abdominal_pain: false,
+              reduced_fetal_movement: false,
+              fever: false,
+              difficulty_breathing: false,
+              fatigue: false,
             },
-            prior_preeclampsia: false,
-            prior_pph: false,
+            prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
+            prior_pph: (user as any)?.priorPph ?? false,
             vitals: { systolic: 120, diastolic: 80 },
           },
           'Normal Signal',
@@ -117,6 +137,21 @@ export default function AnemiaScanScreen() {
       }
       setRiskResult(result);
 
+      // 2. Save Risk Event locally
+      const riskEvent = {
+        id: generateLocalId(),
+        level: result.level?.toLowerCase(),
+        summary: result.explanation,
+        factors: result.trigger_sources || [],
+        action_card: result.action_card,
+        trigger_sources: result.trigger_sources || [],
+        monitors: result.monitors,
+        timestamp: new Date().toISOString(),
+        last_updated: new Date().toISOString(),
+      };
+      await saveRiskStatus(user.id, riskEvent as any);
+
+      // 3. Update Global Store
       setRiskStatus({
         level: result.level?.toLowerCase() === 'red'
           ? 'act_now'
@@ -125,6 +160,7 @@ export default function AnemiaScanScreen() {
             : 'low',
         summary: result.explanation ?? '',
         factors: result.trigger_sources ?? [],
+        monitors: result.monitors,
         timestamp: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });

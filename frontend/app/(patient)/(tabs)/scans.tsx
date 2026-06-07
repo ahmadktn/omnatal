@@ -22,7 +22,6 @@ import {
   Shadow,
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
 import { getRiskHistory } from '@/services/riskService';
 
 export default function ScansScreen() {
@@ -167,8 +166,6 @@ export default function ScansScreen() {
           ))
         )}
       </ScrollView>
-
-      <BottomTabBar active="scans" />
     </View>
   );
 }

@@ -10,25 +10,25 @@ export const Routes = {
   registerCHW: '/register-chw',
 
   // Patient tabs
-  home: '/home',
+  home: '/',
   checkIn: '/check-in',
   scans: '/scans',
   timeline: '/timeline',
   profile: '/profile',
 
   // Patient deep screens
-  editProfile: '/screens/edit-profile',
-  voiceCheckIn: '/screens/voice-checkin',
-  chatCheckIn: '/screens/chat-checkin',
-  bpScan: '/screens/bp-scan',
-  anemiaScan: '/screens/anemia-scan',
-  riskDetail: '/screens/risk-detail',
-  healthCard: '/screens/health-card',
-  notifications: '/screens/notifications',
-  dailyHistory: '/screens/daily-history',
+  editProfile: '/(patient)/screens/edit-profile',
+  voiceCheckIn: '/(patient)/screens/voice-checkin',
+  chatCheckIn: '/(patient)/screens/chat-checkin',
+  bpScan: '/(patient)/screens/bp-scan',
+  anemiaScan: '/(patient)/screens/anemia-scan',
+  riskDetail: '/(patient)/screens/risk-detail',
+  healthCard: '/(patient)/screens/health-card',
+  notifications: '/(patient)/screens/notifications',
+  dailyHistory: '/(patient)/screens/daily-history',
 
   // CHW screens
-  chwHome: '/(chw)/', // Use group name to disambiguate from root index
-  patientDetail: '/patient-detail',
-  clinicalInput: '/clinical-input',
+  chwHome: '/(chw)', 
+  patientDetail: '/(chw)/patient-detail',
+  clinicalInput: '/(chw)/clinical-input',
 } as const;

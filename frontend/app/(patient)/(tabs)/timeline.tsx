@@ -24,7 +24,6 @@ import {
 } from '@/constants/theme';
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
 import { getRiskHistory } from '@/services/riskService';
 import { BarChart2, TrendingUp, Mic, Sparkles } from 'lucide-react-native';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
@@ -170,7 +169,6 @@ export default function TimelineScreen() {
         <SkeletonCard />
         <SkeletonCard style={{ opacity: 0.6 }} />
       </View>
-      <BottomTabBar active="timeline" />
     </View>
   );
 
@@ -207,8 +205,6 @@ export default function TimelineScreen() {
           <Text style={styles.emptyCTAText}>Tap Check-in below to get started</Text>
         </View>
       </View>
-  
-      <BottomTabBar active="timeline" />
     </View>
   );
 
@@ -265,8 +261,6 @@ export default function TimelineScreen() {
           )}
         </View>
       </ScrollView>
-
-      <BottomTabBar active="timeline" />
     </View>
   );
 }

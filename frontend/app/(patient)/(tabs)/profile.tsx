@@ -37,7 +37,6 @@ import {
   ChevronRight,
   Settings,
 } from 'lucide-react-native';
-import { BottomTabBar } from '@/components/ui/BottomTabBar';
 
 const SettingRow = memo(({
   icon: Icon, label, value, onPress, showArrow = true,
@@ -146,8 +145,6 @@ export default function ProfileScreen() {
           <Text style={styles.footerNote}>Proudly built for mothers worldwide</Text>
         </View>
       </ScrollView>
-
-      <BottomTabBar active="profile" />
     </View>
   );
 }
