@@ -104,7 +104,7 @@ async def seed_data():
         db.add(Checkin(
             local_id=uuid.uuid4(), patient_id=p1.id, source="chat",
             symptoms={"headache": False, "swelling": False, "bleeding": False},
-            summary="Feeling very well today.",
+            raw_transcript="Feeling very well today.",
             gestational_week_at_checkin=24,
             client_created_at=datetime.datetime.now() - datetime.timedelta(days=1),
             created_at=datetime.datetime.now() - datetime.timedelta(days=1),
