@@ -25,6 +25,7 @@ import { RiskLevel } from '@/types';
 import { getRiskHistory } from '@/services/riskService';
 import { useAuthStore } from '@/store/authStore';
 import * as patientDb from '@/db/patientDb';
+import { formatShortDate } from '@/utils/date';
 
 export default function DailyHistoryScreen() {
   const router = useRouter();
@@ -91,14 +92,7 @@ export default function DailyHistoryScreen() {
         allEvents.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
         allEvents.forEach(event => {
-          const date = new Date(event.timestamp);
-          const dateStr = isNaN(date.getTime())
-            ? 'Unknown date'
-            : date.toLocaleDateString('en-GB', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-              });
+          const dateStr = formatShortDate(event.timestamp);
           if (!grouped[dateStr]) {
             grouped[dateStr] = {
               date: dateStr,

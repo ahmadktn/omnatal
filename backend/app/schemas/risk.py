@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Literal, Optional, List, Dict, Any
+from uuid import UUID
+from datetime import datetime
 
 class SymptomsInput(BaseModel):
     """Input structure for patient-reported symptoms."""
@@ -32,6 +34,7 @@ class RiskEvaluateRequest(BaseModel):
 
 class RiskEvaluateResponse(BaseModel):
     """Response schema for a completed risk evaluation."""
+    id: Optional[UUID] = Field(None, description="The unique ID of the risk event.")
     level: Literal["green", "yellow", "red"] = Field(..., description="The calculated risk level.")
     explanation: str = Field(..., description="Clinical reasoning and explanation for the risk level.")
     action_card: Dict[str, Any] = Field(..., description="Structured recommendations and next steps for the patient.")
@@ -39,3 +42,4 @@ class RiskEvaluateResponse(BaseModel):
     risk_score: Optional[int] = Field(None, description="The numeric score calculated by the rule-based engine.")
     confidence_note: Optional[str] = Field(None, description="A note regarding the AI's confidence in this analysis.")
     monitors: Optional[Dict[str, str]] = Field(None, description="Granular risk status for specific conditions (GH, Anemia, PPH).")
+    created_at: Optional[datetime] = Field(None, description="The timestamp when this risk event was recorded.")

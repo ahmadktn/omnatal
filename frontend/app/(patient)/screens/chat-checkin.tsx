@@ -115,15 +115,16 @@ export default function ChatCheckInScreen() {
               timestamp: new Date().toISOString(),
             }, gestWeek);
 
-            // Immediate Risk Evaluation for immediate UI feedback
-            const [bpHistory] = await Promise.all([
+            const [bpHistory, anemiaHistory] = await Promise.all([
               patientDb.getBPHistory(user.id, 1),
+              patientDb.getAnemiaHistory(user.id, 1),
             ]);
 
             const riskResult = await evaluateRisk({
               symptoms,
               vitals: bpHistory[0] ? { systolic: bpHistory[0].systolic, diastolic: bpHistory[0].diastolic } : undefined,
               ppg_status: bpHistory[0]?.riskFlag === 'yellow' ? 'Elevated Signal' : 'Normal Signal',
+              pallor_status: anemiaHistory[0]?.level === 'severe' ? 'Severe Anaemia' : anemiaHistory[0]?.level === 'mild' ? 'Mild Anaemia' : 'Normal',
               prior_preeclampsia: (user as any)?.priorPreeclampsia ?? false,
               prior_pph: (user as any)?.priorPph ?? false,
               gestational_week: gestWeek,
@@ -140,6 +141,16 @@ export default function ChatCheckInScreen() {
                 last_updated: new Date().toISOString(),
                 monitors: riskResult.monitors
               } as any);
+
+              // Update global store
+              const { usePatientStore } = require('@/store/patientStore');
+              usePatientStore.getState().setRiskStatus({
+                level: riskResult.level === 'red' ? 'act_now' : riskResult.level === 'yellow' ? 'watch' : 'low',
+                summary: riskResult.explanation,
+                factors: riskResult.trigger_sources || [],
+                timestamp: new Date().toISOString(),
+                lastUpdated: new Date().toISOString(),
+              });
             }
           } catch (e) {
             console.error('Failed to save check-in:', e);

@@ -11,7 +11,7 @@ import {
   Platform,
   Animated,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
 import {
   Colors,
@@ -117,19 +117,29 @@ export default function PatientsListScreen() {
   const [activeFilter, setActiveFilter] = useState('All');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const fetchPatients = async () => {
-      try {
-        const data = await chwService.getPatients();
-        setPatients(data);
-      } catch (e) {
-        console.error('Error fetching patients:', e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPatients();
-  }, [setPatients]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const fetchPatients = async () => {
+        try {
+          const data = await chwService.getPatients();
+          if (active) {
+            setPatients(data);
+          }
+        } catch (e) {
+          console.error('Error fetching patients:', e);
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
+        }
+      };
+      fetchPatients();
+      return () => {
+        active = false;
+      };
+    }, [setPatients])
+  );
 
   const filtered = useMemo(() => {
     let list = patients;

@@ -53,7 +53,7 @@ class CHWService:
                 gestational_week=p.gestational_week,
                 latest_risk_level=level,
                 last_check_in=last_check_in,
-                profile_photo=p.profile_photo
+              #  profile_photo=None
             ))
         
         return patient_list
@@ -161,7 +161,7 @@ class CHWService:
             kin_phone=p.kin_phone,
             kin_relationship=p.kin_relationship,
             checkin_preference=p.checkin_preference,
-            profile_photo=p.profile_photo,
+            profile_photo=None,
             latest_risk_level=level,
             phone=phone,
             monitors=monitors,

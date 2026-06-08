@@ -83,7 +83,7 @@ export default function BPScanScreen() {
     }
     
     try {
-      const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
+      const weeksPregnant = (user as any)?.weeksPregnant ?? (user as any)?.gestationalWeek ?? 20;
 
       // Use actual extracted frames or fallback if not enough
       let finalBuffer = frameBufferRef.current;

@@ -1,6 +1,6 @@
 // app/(patient)/scans.tsx
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Card } from '@/components/ui/Card';
 import { RiskPill } from '@/components/ui/RiskPill';
 import {
@@ -26,7 +26,8 @@ import { getRiskHistory } from '@/services/riskService';
 import { getBPHistory, getAnemiaHistory } from '@/db/patientDb';
 import { useAuthStore } from '@/store/authStore';
 import { patientService } from '@/services/patientService';
-import { Activity, Eye, FileText, SearchX } from 'lucide-react-native';
+import { Activity, Eye, FileText, SearchX, ChevronRight } from 'lucide-react-native';
+import { formatDate } from '@/utils/date';
 
 export default function ScansScreen() {
   const router = useRouter();
@@ -36,31 +37,49 @@ export default function ScansScreen() {
   const [loading, setLoading] = useState(true);
   const { user } = useAuthStore();
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        await patientService.pullSync().catch(console.error);
-        
-        const history = await getRiskHistory();
-        const data = Array.isArray(history) 
-          ? history 
-          : [];
-        setScanHistory(data.slice(0, 10));
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const load = async () => {
+        try {
+          await patientService.pullSync().catch(console.error);
+          
+          const history = await getRiskHistory();
+          const data = Array.isArray(history) 
+            ? history 
+            : [];
+          if (active) {
+            setScanHistory(data.slice(0, 10));
+          }
 
-        if (user) {
-          const bpScans = await getBPHistory(user.id, 1);
-          if (bpScans.length > 0) setLatestBp(bpScans[0]);
-          const anemiaScans = await getAnemiaHistory(user.id, 1);
-          if (anemiaScans.length > 0) setLatestAnemia(anemiaScans[0]);
+          if (user) {
+            const [bpScans, anemiaScans] = await Promise.all([
+              getBPHistory(user.id, 1),
+              getAnemiaHistory(user.id, 1)
+            ]);
+            if (active) {
+              if (bpScans.length > 0) setLatestBp(bpScans[0]);
+              else setLatestBp(null);
+              if (anemiaScans.length > 0) setLatestAnemia(anemiaScans[0]);
+              else setLatestAnemia(null);
+            }
+          }
+        } catch {
+          if (active) {
+            setScanHistory([]);
+          }
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
         }
-      } catch {
-        setScanHistory([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, [user]);
+      };
+      load();
+      return () => {
+        active = false;
+      };
+    }, [user])
+  );
 
   return (
     <View style={styles.container}>
@@ -80,7 +99,7 @@ export default function ScansScreen() {
           style={styles.scanCard}
         >
           <View style={[styles.scanIconBg, { backgroundColor: Colors.riskActNow }]}>
-            <Activity size={26} color={Colors.surface} />
+            <Activity size={26} color={Colors.riskActNowText} />
           </View>
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Blood Pressure Scan</Text>
@@ -90,14 +109,9 @@ export default function ScansScreen() {
           <View style={styles.scanMeta}>
             <Text style={styles.scanValue}>{latestBp ? `${latestBp.systolic}/${latestBp.diastolic}` : '--/--'}</Text>
             <Text style={styles.scanDate}>
-              {latestBp
-                ? (() => {
-                    const date = new Date(latestBp.timestamp);
-                    return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
-                  })()
-                : 'No scans'}
+              {latestBp ? formatDate(latestBp.timestamp) : 'No scans'}
             </Text>
-            <Text style={styles.arrow}>›</Text>
+            <ChevronRight size={20} color={Colors.textMuted} />
           </View>
         </TouchableOpacity>
 
@@ -108,7 +122,7 @@ export default function ScansScreen() {
           style={styles.scanCard}
         >
           <View style={[styles.scanIconBg, { backgroundColor: Colors.riskWatch }]}>
-            <Eye size={26} color={Colors.surface} />
+            <Eye size={26} color={Colors.riskWatchText} />
           </View>
           <View style={styles.scanText}>
             <Text style={styles.scanTitle}>Anemia Scan</Text>
@@ -118,14 +132,9 @@ export default function ScansScreen() {
           <View style={styles.scanMeta}>
             <Text style={styles.scanValue}>{latestAnemia ? latestAnemia.level : '--'}</Text>
             <Text style={styles.scanDate}>
-              {latestAnemia
-                ? (() => {
-                    const date = new Date(latestAnemia.timestamp);
-                    return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
-                  })()
-                : 'No scans'}
+              {latestAnemia ? formatDate(latestAnemia.timestamp) : 'No scans'}
             </Text>
-            <Text style={styles.arrow}>›</Text>
+            <ChevronRight size={20} color={Colors.textMuted} />
           </View>
         </TouchableOpacity>
 
@@ -164,19 +173,14 @@ export default function ScansScreen() {
               style={styles.historyCard} 
               variant="outlined">
               <View style={styles.histItemIcon}>
-                <FileText size={22} color={Colors.primary} />
+                <FileText size={20} color={Colors.primary} />
               </View>
               <View style={styles.histItemText}>
                 <Text style={styles.histItemTitle}>
                   Risk Evaluation
                 </Text>
                 <Text style={styles.histItemDate}>
-                  {item.created_at
-                    ? (() => {
-                        const date = new Date(item.created_at);
-                        return isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
-                      })()
-                    : 'Unknown date'}
+                  {item.created_at ? formatDate(item.created_at) : 'Unknown date'}
                 </Text>
               </View>
               <View style={styles.histItemRight}>
@@ -231,14 +235,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scanEmoji: { fontSize: 26 },
   scanText: { flex: 1, gap: 4 },
   scanTitle: { fontFamily: FontFamily.semiBold, fontSize: FontSize.base, color: Colors.textPrimary },
   scanSub: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
-  scanMeta: { alignItems: 'flex-end', gap: 4 },
+  scanMeta: { alignItems: 'flex-end', gap: 4, marginRight: 4 },
   scanValue: { fontFamily: FontFamily.bold, fontSize: FontSize.md, color: Colors.textPrimary },
   scanDate: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },
-  arrow: { fontSize: 20, color: Colors.textMuted },
   sectionTitle: {
     fontFamily: FontFamily.bold,
     fontSize: FontSize.sm,
@@ -253,7 +255,14 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.md,
   },
-  histItemIcon: { fontSize: 22 },
+  histItemIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   histItemText: { flex: 1 },
   histItemTitle: { fontFamily: FontFamily.medium, fontSize: FontSize.sm, color: Colors.textPrimary },
   histItemDate: { fontFamily: FontFamily.regular, fontSize: FontSize.xs, color: Colors.textMuted },

@@ -263,14 +263,39 @@ export const patientService = {
         });
       }
 
+      // 3.5. Sync risk history from server to local DB
+      try {
+        const riskHistResponse = await api.get('/risk/history');
+        const serverHistory = riskHistResponse.data;
+        if (Array.isArray(serverHistory)) {
+          for (const re of serverHistory) {
+            await patientDb.saveRiskStatus(user.id, {
+              id: re.id,
+              level: re.level,
+              summary: re.explanation,
+              factors: re.trigger_sources || [],
+              action_card: re.action_card,
+              timestamp: re.created_at,
+              last_updated: re.created_at,
+              monitors: re.monitors,
+              synced: true
+            } as any);
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to pull risk history:', err);
+      }
+
       // 4. Update latest risk status
       if (latest_risk_level) {
+        const cached = await patientDb.getCachedRiskStatus(user.id);
         usePatientStore.getState().setRiskStatus({
-          level: latest_risk_level as any,
-          summary: latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.',
-          factors: [],
-          timestamp: new Date().toISOString(),
-          lastUpdated: 'Just now'
+          level: (cached?.level || latest_risk_level) as any,
+          summary: cached?.summary || (latest_risk_level === 'red' ? 'CRITICAL: Follow up immediately.' : latest_risk_level === 'yellow' ? 'WATCH: Monitor signs closely.' : 'LOW RISK: Routine monitoring.'),
+          factors: cached?.factors || [],
+          timestamp: cached?.timestamp || new Date().toISOString(),
+          lastUpdated: cached?.lastUpdated || 'Just now',
+          monitors: cached?.monitors
         });
       }
 
@@ -292,6 +317,7 @@ export const patientService = {
     const fullScan: BPScanResult = { ...scan, localId, synced: false };
     await patientDb.saveBPScan(patientId, fullScan);
     await addToQueue('CREATE', 'scans', { patientId, scan: fullScan, gestationalWeek });
+    await this.loadLocalData(patientId);
     
     // Try immediate sync
     try { await this.pushSync(); } catch (e) {}
@@ -303,6 +329,7 @@ export const patientService = {
     const fullScan: AnemiaScanResult = { ...scan, localId, synced: false };
     await patientDb.saveAnemiaScan(patientId, fullScan);
     await addToQueue('CREATE', 'scans', { patientId, scan: fullScan, gestationalWeek });
+    await this.loadLocalData(patientId);
     
     try { await this.pushSync(); } catch (e) {}
     return fullScan;
@@ -313,6 +340,7 @@ export const patientService = {
     const fullCheckIn: CheckIn = { ...checkIn, localId, synced: false };
     await patientDb.saveCheckIn(patientId, fullCheckIn);
     await addToQueue('CREATE', 'checkins', { patientId, checkIn: fullCheckIn, gestationalWeek });
+    await this.loadLocalData(patientId);
     
     try { await this.pushSync(); } catch (e) {}
     return fullCheckIn;

@@ -9,7 +9,7 @@ class PatientListItem(BaseModel):
     gestational_week: int
     latest_risk_level: Optional[str] = "green"
     last_check_in: Optional[datetime] = None
-    profile_photo: Optional[str] = None
+    #profile_photo: Optional[str] = None
 
 class ClinicalReadingCreate(BaseModel):
     """Schema for a Community Health Worker to submit a clinical reading for a patient."""

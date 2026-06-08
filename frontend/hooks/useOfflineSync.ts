@@ -4,7 +4,7 @@ import { processQueue } from '@/db/syncQueue';
 import { useAuthStore } from '@/store/authStore';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL 
-  ?? 'http://localhost:8000/api/v1';
+  || 'https://omnatal-backend.cosmologictech.com.ng/api/v1';
 
 interface OfflineSyncState {
   isOnline: boolean;

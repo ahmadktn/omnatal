@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getCachedRiskStatus, saveRiskStatus } 
-  from '@/db/patientDb';
+import { getCachedRiskStatus } from '@/db/patientDb';
 import { useAuthStore } from '@/store/authStore';
 import { RiskStatus } from '@/types';
+import { getLatestRisk } from '@/services/riskService';
 
 interface RiskStatusState {
   riskStatus: RiskStatus | null;
@@ -12,15 +12,13 @@ interface RiskStatusState {
 }
 
 export const useRiskStatus = (): RiskStatusState => {
-  const { user, token } = useAuthStore();
+  const { user } = useAuthStore();
   const [riskStatus, setRiskStatus] =
     useState<RiskStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const patientId = user?.id ?? '';
-  const BASE_URL = process.env.EXPO_PUBLIC_API_URL
-    ?? 'http://localhost:8000/api/v1';
 
   const fetchRisk = useCallback(async () => {
     if (!patientId) return;
@@ -28,26 +26,14 @@ export const useRiskStatus = (): RiskStatusState => {
     setError(null);
 
     try {
-      // Try API first
-      const response = await fetch(
-        `${BASE_URL}/patient/risk/current`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        await saveRiskStatus(patientId, data);
+      const data = await getLatestRisk();
+      if (data) {
         setRiskStatus({
           level: data.level,
-          summary: data.summary,
-          factors: data.factors ?? [],
-          timestamp: data.timestamp,
-          lastUpdated: data.last_updated,
+          summary: data.explanation || data.summary,
+          factors: data.trigger_sources || data.factors || [],
+          timestamp: data.created_at || data.timestamp || new Date().toISOString(),
+          lastUpdated: data.created_at || data.last_updated || data.lastUpdated || 'Just now',
         });
       } else {
         throw new Error('API error');
@@ -63,7 +49,7 @@ export const useRiskStatus = (): RiskStatusState => {
     } finally {
       setLoading(false);
     }
-  }, [patientId, token, BASE_URL]);
+  }, [patientId]);
 
   useEffect(() => {
     fetchRisk();

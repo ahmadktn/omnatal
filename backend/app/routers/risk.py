@@ -60,10 +60,12 @@ async def get_latest_risk(
         return None
         
     return RiskEvaluateResponse(
+        id=latest.id,
         level=latest.level,
         explanation=latest.explanation,
         action_card=latest.action_card,
-        trigger_sources=latest.trigger_sources
+        trigger_sources=latest.trigger_sources,
+        created_at=latest.created_at
     )
 
 @router.get("/history")

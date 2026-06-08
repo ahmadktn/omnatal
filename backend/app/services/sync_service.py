@@ -121,16 +121,59 @@ class SyncService:
         # Step 2: If new data arrived, re-evaluate risk for the patient
         if patient_id and needs_evaluation:
             try:
+                # Fetch latest check-in to get latest symptoms
+                result_checkin = await db.execute(
+                    select(Checkin)
+                    .where(Checkin.patient_id == patient_id)
+                    .order_by(Checkin.client_created_at.desc(), Checkin.created_at.desc())
+                    .limit(1)
+                )
+                last_checkin = result_checkin.scalar_one_or_none()
+                db_symptoms = last_checkin.symptoms if last_checkin else {}
+                
+                # Fetch latest fingertip_ppg scan to get latest vitals
+                result_ppg = await db.execute(
+                    select(Scan)
+                    .where(Scan.patient_id == patient_id, Scan.type == "fingertip_ppg")
+                    .order_by(Scan.client_created_at.desc(), Scan.created_at.desc())
+                    .limit(1)
+                )
+                last_ppg_scan = result_ppg.scalar_one_or_none()
+                db_vitals = {}
+                db_ppg_status = "Normal Signal"
+                if last_ppg_scan:
+                    res_ppg = last_ppg_scan.result
+                    db_vitals = {"systolic": res_ppg.get("systolic"), "diastolic": res_ppg.get("diastolic")}
+                    db_ppg_status = res_ppg.get("summary", "Normal Signal")
+
+                # Fetch latest pallor scan to get latest pallor status
+                result_pallor = await db.execute(
+                    select(Scan)
+                    .where(Scan.patient_id == patient_id, Scan.type == "pallor")
+                    .order_by(Scan.client_created_at.desc(), Scan.created_at.desc())
+                    .limit(1)
+                )
+                last_pallor_scan = result_pallor.scalar_one_or_none()
+                db_pallor_status = "Normal"
+                if last_pallor_scan:
+                    db_pallor_status = last_pallor_scan.result.get("level", "normal")
+                    if db_pallor_status.lower() == "normal":
+                        db_pallor_status = "Normal"
+                    elif "mild" in db_pallor_status.lower():
+                        db_pallor_status = "Mild Anaemia"
+                    elif "severe" in db_pallor_status.lower():
+                        db_pallor_status = "Severe Anaemia"
+
                 # Fetch obstetric history for deeper context
                 from app.models.user_patient import PatientProfile
                 result = await db.execute(select(PatientProfile).where(PatientProfile.id == patient_id))
                 profile = result.scalar_one_or_none()
                 
                 eval_req = RiskEvaluateRequest(
-                    symptoms=SymptomsInput(**latest_symptoms) if latest_symptoms else SymptomsInput(),
-                    vitals=VitalsInput(**latest_vitals) if latest_vitals else None,
-                    ppg_status=latest_ppg,
-                    pallor_status=latest_pallor,
+                    symptoms=SymptomsInput(**db_symptoms) if db_symptoms else SymptomsInput(),
+                    vitals=VitalsInput(**db_vitals) if db_vitals else None,
+                    ppg_status=db_ppg_status,
+                    pallor_status=db_pallor_status,
                     prior_preeclampsia=profile.prior_preeclampsia if profile else False,
                     prior_pph=profile.prior_pph if profile else False,
                     gestational_week=gest_week
@@ -144,7 +187,8 @@ class SyncService:
                     level=risk_result.level,
                     explanation=risk_result.explanation,
                     action_card=risk_result.action_card,
-                    trigger_sources=risk_result.trigger_sources
+                    trigger_sources=risk_result.trigger_sources,
+                    monitors=risk_result.monitors
                 )
                 db.add(new_risk)
                 await db.commit()

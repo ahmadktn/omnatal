@@ -1,6 +1,6 @@
 // app/(patient)/timeline.tsx
 
-import React, { memo, useState, useEffect } from 'react';
+import React, { memo, useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
   Dimensions,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { RiskPill } from '@/components/ui/RiskPill';
 import { Card } from '@/components/ui/Card';
 import {
@@ -28,6 +28,7 @@ import { getRiskHistory } from '@/services/riskService';
 import { BarChart2, TrendingUp, Mic, Sparkles } from 'lucide-react-native';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 import Svg, { Rect, Text as SvgText, Path, Circle } from 'react-native-svg';
+import { formatDate } from '@/utils/date';
 
 const { width } = Dimensions.get('window');
 
@@ -118,52 +119,64 @@ export default function TimelineScreen() {
     return 'low';
   };
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const history = await getRiskHistory();
-        const data = Array.isArray(history) ? history : [];
-        
-        // Map to timeline events
-        const mapped = data.map((item: any, i: number) => {
-          const eventDate = new Date(item.created_at);
-          const eventDateStr = isNaN(eventDate.getTime()) ? 'Unknown' : eventDate.toLocaleDateString();
-          return {
-            id: item.id ?? i.toString(),
-            type: 'risk_change',
-            title: 'Risk Evaluation',
-            summary: item.explanation ?? 'Risk level updated',
-            level: mapLevel(item.level ?? 'green'),
-            time: eventDateStr,
-          };
-        });
-        setEvents(mapped);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const load = async () => {
+        try {
+          const history = await getRiskHistory();
+          const data = Array.isArray(history) ? history : [];
+          
+          // Map to timeline events
+          const mapped = data.map((item: any, i: number) => {
+            return {
+              id: item.id ?? i.toString(),
+              type: 'risk_change',
+              title: 'Risk Evaluation',
+              summary: item.explanation ?? 'Risk level updated',
+              level: mapLevel(item.level ?? 'green'),
+              time: formatDate(item.created_at),
+            };
+          });
+          if (active) {
+            setEvents(mapped);
+          }
 
-        // Map to chart points
-        const chart = data
-          .slice(0, 6)
-          .reverse()
-          .map((item: any, i: number) => ({
-            week: item.gestational_week ?? (20 + i),
-            level: item.level === 'red' ? 2 : item.level === 'yellow' ? 1 : 0,
-            color: item.level === 'red' 
-              ? Colors.danger
-              : item.level === 'yellow'
-                ? Colors.warning
-                : Colors.success,
-          }));
-        setChartData(
-          chart.length > 0 ? chart : []
-        );
-      } catch {
-        setEvents([]);
-        setChartData([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
+          // Map to chart points
+          const chart = data
+            .slice(0, 6)
+            .reverse()
+            .map((item: any, i: number) => ({
+              week: item.gestational_week ?? (20 + i),
+              level: item.level === 'red' ? 2 : item.level === 'yellow' ? 1 : 0,
+              color: item.level === 'red' 
+                ? Colors.danger
+                : item.level === 'yellow'
+                  ? Colors.warning
+                  : Colors.success,
+            }));
+          if (active) {
+            setChartData(
+              chart.length > 0 ? chart : []
+            );
+          }
+        } catch {
+          if (active) {
+            setEvents([]);
+            setChartData([]);
+          }
+        } finally {
+          if (active) {
+            setLoading(false);
+          }
+        }
+      };
+      load();
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   if (loading) return (
     <View style={{ flex: 1, backgroundColor: Colors.background }}>

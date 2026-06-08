@@ -64,7 +64,7 @@ export default function AnemiaScanScreen() {
     setLoading(true);
     setScanError('');
     try {
-      const weeksPregnant = (user as any)?.weeksPregnant ?? 20;
+      const weeksPregnant = (user as any)?.weeksPregnant ?? (user as any)?.gestationalWeek ?? 20;
 
       let pallor = 'Normal';
       

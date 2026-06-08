@@ -29,6 +29,21 @@ app.add_middleware(
 async def health_check():
     return {"status": "healthy", "version": "2.0.0"}
 
+@app.on_event("startup")
+async def startup_event():
+    from app.database import async_session_factory
+    from sqlalchemy import select
+    from app.models.user_patient import PatientProfile
+    try:
+        async with async_session_factory() as db:
+            result = await db.execute(select(PatientProfile).limit(1))
+            if not result.scalar_one_or_none():
+                logger.info("Database is empty, auto-seeding...")
+                from seed_data import seed_data
+                await seed_data()
+    except Exception as e:
+        logger.error(f"Auto-seeding during startup failed: {str(e)}")
+
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Auth"])
 app.include_router(device.router, prefix="/api/v1/auth", tags=["Auth"])
 app.include_router(patient.router, prefix="/api/v1/patient", tags=["Patient"])

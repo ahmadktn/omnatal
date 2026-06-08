@@ -10,7 +10,7 @@ import {
   Platform,
   Dimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Colors,
   FontFamily,
@@ -40,6 +40,7 @@ import {
 } from 'lucide-react-native';
 import { SkeletonCard } from '@/components/ui/SkeletonLoader';
 import * as patientDb from '@/db/patientDb';
+import { formatDate, formatDateTime } from '@/utils/date';
 
 const { width } = Dimensions.get('window');
 
@@ -126,33 +127,44 @@ export default function HomeScreen() {
     return 'low';
   }, []);
 
-  useEffect(() => {
-    const loadData = async () => {
-      if (!user?.id) return;
-      try {
-        // First pull the latest data from the backend
-        await patientService.pullSync().catch(console.error);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-        const [risk, profile, hist, bpHistory, anemiaHistory] = await Promise.all([
-          getLatestRisk(),
-          getProfile(),
-          getRiskHistory(),
-          patientDb.getBPHistory(user.id, 1),
-          patientDb.getAnemiaHistory(user.id, 1),
-        ]);
-        setRiskData(risk);
-        setProfileData(profile);
-        setHistory(Array.isArray(hist) ? hist : []);
-        setLastBPData(bpHistory[0] || null);
-        setLastAnemiaData(anemiaHistory[0] || null);
-      } catch {
-        setRiskData(null);
-      } finally {
-        setLoadingRisk(false);
-      }
-    };
-    loadData();
-  }, [user]);
+      const loadData = async () => {
+        if (!user?.id) return;
+        try {
+          // First pull the latest data from the backend
+          await patientService.pullSync().catch(console.error);
+
+          const [risk, profile, hist, bpHistory, anemiaHistory] = await Promise.all([
+            getLatestRisk(),
+            getProfile(),
+            getRiskHistory(),
+            patientDb.getBPHistory(user.id, 1),
+            patientDb.getAnemiaHistory(user.id, 1),
+          ]);
+          if (!active) return;
+          setRiskData(risk);
+          setProfileData(profile);
+          setHistory(Array.isArray(hist) ? hist : []);
+          setLastBPData(bpHistory[0] || null);
+          setLastAnemiaData(anemiaHistory[0] || null);
+        } catch (error) {
+          console.error('Error loading patient dashboard data:', error);
+          if (active) setRiskData(null);
+        } finally {
+          if (active) setLoadingRisk(false);
+        }
+      };
+
+      loadData();
+
+      return () => {
+        active = false;
+      };
+    }, [user])
+  );
 
   const goTo = useCallback((route: string) => router.push(route as any), [router]);
 
@@ -166,25 +178,21 @@ export default function HomeScreen() {
 
   const lastBP = useMemo(() => {
     if (!lastBPData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
-    const date = new Date(lastBPData.timestamp);
-    const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
     return {
       value: `${lastBPData.systolic}/${lastBPData.diastolic}`,
-      time: dateStr,
+      time: formatDate(lastBPData.timestamp),
       level: mapLevel(lastBPData.riskFlag) as RiskLevel,
     };
   }, [lastBPData, mapLevel]);
 
   const lastAnemia = useMemo(() => {
     if (!lastAnemiaData) return { value: '—', time: 'Not yet scanned', level: 'low' as const };
-    const date = new Date(lastAnemiaData.timestamp);
-    const dateStr = isNaN(date.getTime()) ? 'Unknown date' : date.toLocaleDateString();
     const formattedVal = lastAnemiaData.level
       ? lastAnemiaData.level.charAt(0).toUpperCase() + lastAnemiaData.level.slice(1).replace('_', ' ')
       : '—';
     return {
       value: formattedVal,
-      time: dateStr,
+      time: formatDate(lastAnemiaData.timestamp),
       level: mapLevel(lastAnemiaData.riskFlag) as RiskLevel,
     };
   }, [lastAnemiaData, mapLevel]);
@@ -271,10 +279,7 @@ export default function HomeScreen() {
               <View style={styles.heroFooter}>
                 <Text style={[styles.heroUpdated, { color: riskColors.text + 'AA' }]}>
                   {riskData?.created_at
-                    ? (() => {
-                        const date = new Date(riskData.created_at);
-                        return isNaN(date.getTime()) ? 'No evaluations yet' : `Updated ${date.toLocaleString()}`;
-                      })()
+                    ? `Updated ${formatDateTime(riskData.created_at)}`
                     : 'No evaluations yet'}
                 </Text>
                 <View style={[styles.heroLink, { borderColor: riskColors.text + '30' }]}>

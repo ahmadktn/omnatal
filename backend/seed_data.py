@@ -14,7 +14,8 @@ from app.database import async_session_factory, engine
 from app.services.auth_service import auth_service
 from app.schemas.auth import RegisterRequest
 from app.models.user_patient import User, PatientProfile, CHWProfile
-from app.models.events import Checkin, Scan, RiskEvent, ClinicalReading
+from app.models.events import Checkin, Scan, RiskEvent, ClinicalReading, AlertLog
+from sqlalchemy import text
 
 async def get_or_create_chw(db: AsyncSession, data: RegisterRequest):
     phone_hash = hashlib.sha256(data.phone.encode("utf-8")).hexdigest()
@@ -54,6 +55,23 @@ async def get_or_create_patient(db: AsyncSession, data: RegisterRequest, chw_id:
 async def seed_data():
     print("Starting data seeding...")
     async with async_session_factory() as db:
+        # Delete existing seed data first to ensure fresh, realistic records
+        seed_phones = ["+2348001112222", "+2348003334444", "+2348005556666", "+2348007778888"]
+        for phone in seed_phones:
+            phone_hash = hashlib.sha256(phone.encode("utf-8")).hexdigest()
+            user_res = await db.execute(select(User).where(User.phone_hash == phone_hash))
+            u = user_res.scalar_one_or_none()
+            if u:
+                await db.execute(text("DELETE FROM alert_logs WHERE patient_id = :uid OR chw_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM clinical_readings WHERE patient_id = :uid OR chw_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM risk_events WHERE patient_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM scans WHERE patient_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM checkins WHERE patient_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM patient_profiles WHERE user_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM chw_profiles WHERE user_id = :uid"), {"uid": u.id})
+                await db.execute(text("DELETE FROM users WHERE id = :uid"), {"uid": u.id})
+        await db.commit()
+
         # 1. Create CHW
         chw1 = await get_or_create_chw(db, RegisterRequest(
             phone="+2348001112222",

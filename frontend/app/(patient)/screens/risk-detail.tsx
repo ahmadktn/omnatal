@@ -1,6 +1,6 @@
 // app/(patient)/screens/risk-detail.tsx
 
-import React, { useState, useEffect, memo, useCallback } from 'react';
+import React, { useState, useEffect, memo, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -25,33 +25,50 @@ import {
 import { Routes } from '@/constants/routes';
 import { RiskLevel } from '@/types';
 import { getLatestRisk, getRiskHistory } from '@/services/riskService';
+import {
+  Heart,
+  Eye,
+  TrendingUp,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  Phone,
+  Share2,
+  ClipboardList,
+  ChevronLeft
+} from 'lucide-react-native';
+import { formatDate, formatDateTime } from '@/utils/date';
 
 const ADVICE = {
   low: {
     color: Colors.success,
     bg: Colors.riskLow,
-    icon: '✅',
     text: 'You are doing great! Continue your daily check-ins and stay hydrated.',
   },
   watch: {
     color: Colors.warning,
     bg: Colors.riskWatch,
-    icon: '⚠️',
     text: 'Monitor your blood pressure daily. Rest more, reduce salt intake, and elevate your feet when sitting. Contact your health worker if symptoms worsen.',
   },
   act_now: {
     color: Colors.danger,
     bg: Colors.riskActNow,
-    icon: '🚨',
     text: 'Your symptoms require immediate attention. Please call your health worker or go to the nearest clinic now.',
   },
 };
 
-const MonitorBadge = memo(({ label, status, icon }: { label: string, status: string, icon: string }) => {
+const MonitorBadge = memo(({ label, status }: { label: string, status: string }) => {
   const colors = getRiskColors(status === 'low' ? 'low' : status === 'yellow' ? 'watch' : 'act_now');
+  
+  const Icon = useMemo(() => {
+    if (label.toLowerCase().includes('hypertension')) return Heart;
+    if (label.toLowerCase().includes('anemia')) return Eye;
+    return TrendingUp;
+  }, [label]);
+
   return (
     <View style={[styles.monitorBadge, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-      <Text style={styles.monitorIconMini}>{icon}</Text>
+      <Icon size={16} color={colors.text} style={{ marginRight: 4 }} />
       <View>
         <Text style={styles.monitorLabelMini}>{label}</Text>
         <Text style={[styles.monitorStatusMini, { color: colors.text }]}>
@@ -135,8 +152,7 @@ export default function RiskDetailScreen() {
             ? router.back() 
             : router.replace(Routes.home as any)}
           style={styles.backBtn}>
-          <Text style={[styles.backText,
-            { color: Colors.primary }]}>←</Text>
+          <ChevronLeft size={24} color={Colors.primary} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle,
           { color: Colors.primary }]}>
@@ -148,7 +164,17 @@ export default function RiskDetailScreen() {
         justifyContent: 'center',
         alignItems: 'center',
         padding: 32, gap: 16 }}>
-        <Text style={{ fontSize: 64 }}>🌸</Text>
+        <View style={{
+          width: 80,
+          height: 80,
+          borderRadius: 40,
+          backgroundColor: Colors.primaryLight,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginBottom: Spacing.sm
+        }}>
+          <ClipboardList size={38} color={Colors.primary} />
+        </View>
         <Text style={{
           fontFamily: FontFamily.bold,
           fontSize: FontSize.xl,
@@ -195,24 +221,21 @@ export default function RiskDetailScreen() {
     : riskData?.action_card ?? advice.text;
 
   const timestamp = riskData?.created_at 
-    ? new Date(riskData.created_at).toLocaleString() 
+    ? formatDateTime(riskData.created_at) 
     : 'Just now';
 
   const mappedFactors = Array.isArray(riskData?.trigger_sources) 
     ? riskData.trigger_sources.map((s: string) => ({ 
-          icon: '📊', 
           label: s, 
           detail: '' 
         }))
     : [];
 
   const mappedHistory = history.map((h: any, i: number) => {
-    const date = new Date(h.created_at);
-    const dateStr = isNaN(date.getTime()) ? 'Unknown' : date.toLocaleDateString();
     return {
       level: mapLevel(h.level ?? 'green'),
       label: h.level?.charAt(0).toUpperCase() + h.level?.slice(1) || 'Low Risk',
-      date: dateStr,
+      date: formatDate(h.created_at),
     };
   });
 
@@ -224,7 +247,7 @@ export default function RiskDetailScreen() {
           onPress={() => router.canGoBack() ? router.back() : router.replace(Routes.home as any)}
           style={styles.backBtn}
         >
-          <Text style={[styles.backText, { color: riskColors.text }]}>←</Text>
+          <ChevronLeft size={24} color={riskColors.text} strokeWidth={2.5} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: riskColors.text }]}>
           Risk Detail
@@ -243,9 +266,9 @@ export default function RiskDetailScreen() {
           <Text style={styles.timestamp}>{timestamp}</Text>
           
           <View style={styles.monitorsGrid}>
-            <MonitorBadge label="Hypertension" status={riskData?.monitors?.gh || 'low'} icon="💓" />
-            <MonitorBadge label="Anemia" status={riskData?.monitors?.anemia || 'low'} icon="👁" />
-            <MonitorBadge label="PPH Risk" status={riskData?.monitors?.pph || 'low'} icon="📊" />
+            <MonitorBadge label="Hypertension" status={riskData?.monitors?.gh || 'low'} />
+            <MonitorBadge label="Anemia" status={riskData?.monitors?.anemia || 'low'} />
+            <MonitorBadge label="PPH Risk" status={riskData?.monitors?.pph || 'low'} />
           </View>
         </View>
 
@@ -262,7 +285,9 @@ export default function RiskDetailScreen() {
             <View style={styles.factors}>
               {mappedFactors.map((f: any, i: number) => (
                 <View key={i} style={styles.factorRow}>
-                  <Text style={styles.factorIcon}>{f.icon}</Text>
+                  <View style={styles.factorIconWrap}>
+                    <ClipboardList size={20} color={Colors.primary} />
+                  </View>
                   <View style={styles.factorText}>
                     <Text style={styles.factorLabel}>{f.label}</Text>
                     <Text style={styles.factorDetail}>{f.detail}</Text>
@@ -274,18 +299,27 @@ export default function RiskDetailScreen() {
         )}
 
         {/* Advice */}
-        <Card style={{ ...styles.section, backgroundColor: advice.bg }} variant="flat">
-          <Text style={styles.adviceIcon}>{advice.icon}</Text>
-          <Text style={[styles.adviceText, { color: advice.color }]}>
+        <Card style={{ ...styles.section, backgroundColor: advice.bg, alignItems: 'center', gap: Spacing.sm }} variant="flat">
+          <View style={{ marginBottom: Spacing.xs }}>
+            {mappedLevel === 'low' ? (
+              <CheckCircle2 size={36} color={Colors.success} />
+            ) : mappedLevel === 'watch' ? (
+              <AlertTriangle size={36} color={Colors.warning} />
+            ) : (
+              <AlertCircle size={36} color={Colors.danger} />
+            )}
+          </View>
+          <Text style={[styles.adviceText, { color: advice.color, textAlign: 'center' }]}>
             {adviceText}
           </Text>
           {mappedLevel === 'act_now' && (
             <Button
-              label="📞 Call Health Worker"
+              label="Call Health Worker"
               onPress={() => {}}
               variant="danger"
               fullWidth
               style={{ marginTop: Spacing.md }}
+              icon={<Phone size={18} color={Colors.surface} />}
             />
           )}
         </Card>
@@ -312,11 +346,12 @@ export default function RiskDetailScreen() {
 
         {/* Share */}
         <Button
-          label="📤 Share with my health worker"
+          label="Share with my health worker"
           onPress={handleShare}
           variant="outline"
           fullWidth
           style={{ marginBottom: Spacing.xxxl }}
+          icon={<Share2 size={18} color={Colors.primary} />}
         />
       </ScrollView>
     </View>
@@ -367,11 +402,17 @@ const styles = StyleSheet.create({
   },
   factors: { gap: Spacing.md },
   factorRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  factorIcon: { fontSize: 24, width: 36 },
+  factorIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   factorText: { flex: 1 },
   factorLabel: { fontFamily: FontFamily.medium, fontSize: FontSize.base, color: Colors.textPrimary },
   factorDetail: { fontFamily: FontFamily.regular, fontSize: FontSize.sm, color: Colors.textMuted },
-  adviceIcon: { fontSize: 36, textAlign: 'center' },
   adviceText: { fontFamily: FontFamily.medium, fontSize: FontSize.base, lineHeight: 24 },
   history: { gap: Spacing.md },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },

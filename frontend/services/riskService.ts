@@ -45,11 +45,21 @@ export const getLatestRisk = async (): Promise<any> => {
   const user = useAuthStore.getState().user;
   const patientId = user?.id;
 
+  if (patientId) {
+    const cached = await getCachedRiskStatus(patientId);
+    if (cached) {
+      return {
+        ...cached,
+        created_at: cached.timestamp,
+        explanation: cached.summary,
+      };
+    }
+  }
+
   try {
     const response = await api.get('/risk/latest');
     const data = response.data;
     if (data && patientId) {
-      // Standardize data for local cache
       const riskEvent = {
         ...data,
         id: data.id || generateLocalId(),
@@ -61,43 +71,35 @@ export const getLatestRisk = async (): Promise<any> => {
         timestamp: data.created_at || new Date().toISOString(),
         last_updated: data.created_at || new Date().toISOString(),
       };
-
-      // Background save to local DB
       saveRiskStatus(patientId, riskEvent).catch(console.error);
     }
     return data;
   } catch (error) {
-
-    console.warn('getLatestRisk API failed, falling back to local DB');
-    if (patientId) {
-      const cached = await getCachedRiskStatus(patientId);
-      if (cached) {
-        return {
-          ...cached,
-          created_at: cached.timestamp,
-        };
-      }
-    }
-    throw error;
+    console.warn('getLatestRisk API failed');
+    return null;
   }
 };
 
-export const getRiskHistory = async (): Promise<any> => {
+export const getRiskHistory = async (): Promise<any[]> => {
   const user = useAuthStore.getState().user;
   const patientId = user?.id;
 
-  try {
-    const response = await api.get('/risk/history');
-    return response.data;
-  } catch (error) {
-    console.warn('getRiskHistory API failed, falling back to local DB');
-    if (patientId) {
-      const localHistory = await getLocalRiskHistory(patientId);
+  if (patientId) {
+    const localHistory = await getLocalRiskHistory(patientId);
+    if (localHistory && localHistory.length > 0) {
       return localHistory.map(h => ({
         ...h,
         created_at: h.timestamp,
+        explanation: h.summary,
       }));
     }
-    throw error;
+  }
+
+  try {
+    const response = await api.get('/risk/history');
+    return response.data || [];
+  } catch (error) {
+    console.warn('getRiskHistory API failed');
+    return [];
   }
 };
