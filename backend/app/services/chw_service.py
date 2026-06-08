@@ -145,7 +145,17 @@ class CHWService:
                 "timestamp": r.created_at
             })
 
-        timeline.sort(key=lambda x: x["timestamp"], reverse=True)
+        from datetime import datetime, timezone
+        
+        def safe_timestamp(item):
+            t = item.get("timestamp")
+            if not t:
+                return datetime.min.replace(tzinfo=timezone.utc)
+            if t.tzinfo is None:
+                return t.replace(tzinfo=timezone.utc)
+            return t
+
+        timeline.sort(key=safe_timestamp, reverse=True)
 
         return PatientDetailResponse(
             id=p.id,
