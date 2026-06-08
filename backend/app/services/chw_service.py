@@ -73,7 +73,7 @@ class CHWService:
 
         # Get latest risk level and monitors
         risk_result = await db.execute(
-            select(RiskEvent.level, RiskEvent.monitors)
+            select(RiskEvent.level, RiskEvent.trigger_sources)
             .where(RiskEvent.patient_id == p.id)
             .order_by(desc(RiskEvent.created_at))
             .limit(1)
