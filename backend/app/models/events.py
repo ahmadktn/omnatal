@@ -40,6 +40,7 @@ class RiskEvent(Base):
     explanation       = Column(Text, nullable=False)
     action_card       = Column(JSON, nullable=False)
     trigger_sources   = Column(JSON, nullable=True)
+    monitors          = Column(JSON, nullable=True)
     client_created_at = Column(DateTime(timezone=True), nullable=True)
     created_at        = Column(DateTime(timezone=True), server_default=text("NOW()"))
 
