@@ -30,6 +30,7 @@ services:
       - CENCORI_MODEL=${CENCORI_MODEL}
       - AETHEX_API_KEY=${AETHEX_API_KEY}
       - AETHEX_AGENT_ID=${AETHEX_AGENT_ID}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
 
     depends_on:
       db:
