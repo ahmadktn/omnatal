@@ -26,6 +26,10 @@ services:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/omnatal
       - PORT=8000
       - ENV=development
+      - CENCORI_API_KEY=${CENCORI_API_KEY}
+      - CENCORI_MODEL=${CENCORI_MODEL}
+      - AETHEX_API_KEY=${AETHEX_API_KEY}
+      - AETHEX_AGENT_ID=${AETHEX_AGENT_ID}
 
     depends_on:
       db:
